@@ -5,8 +5,8 @@ import time
 import traceback
 from pathlib import Path
 
-WIFI_ACCESSPOINT_SCRIPT_FILE = f'{Path(__file__).parent}/wifi_options/wifi-connect'
-ckpt_file = '/tmp/wifi.ckpt'
+WIFI_ACCESSPOINT_SCRIPT_FILE = f'{Path(__file__).parent}/wifi_options/network-connect'
+ckpt_file = '/tmp/network.ckpt'
 tailscale_ckpt_file = '/tmp/tailscale.ckpt'
 tailscale_auth_token_file = '/home/vax/.ssh/tailscale_authkey'
 tailscale_device_remove_script = f'{Path(__file__).parent}/wifi_options/tailscale_remove_device.sh'
@@ -46,7 +46,7 @@ if __name__ == '__main__':
 	mac_address = subprocess.check_output(eth0_mac_cmd,shell=True).decode('utf-8')
 	tailscale_rpi_hostname=f"rpi{mac_address.replace(':','')}".replace('\n','').replace('$','')
     
-	# over the loop check if wifi access point exists, and is active, if not, initialize accesspoint script
+	# over the loop check if network access point exists, and is active, if not, initialize accesspoint script
 	while True:
 	#check current access point
 		ps = subprocess.Popen(['iwgetid'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

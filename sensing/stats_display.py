@@ -169,9 +169,9 @@ if __name__=='__main__':
         draw.text((x, y), seperator, font=font, fill="#FFFFFF")
         y += font.getbbox(seperator)[3]
         
-        # check wifi connection status and VPN connection status
+        # check network connection status and VPN connection status
         
-        wifi_config_file = '/tmp/wifi.ckpt'
+        wifi_config_file = '/tmp/network.ckpt'
         tailscale_config_file = '/tmp/tailscale.ckpt'
         if not os.path.exists(wifi_config_file):
             wifi_stat_str = f"NO WiFi info!!"
@@ -204,7 +204,7 @@ if __name__=='__main__':
                 draw.text((x, y), tailscale_stat_str, font=font, fill=tailscale_stat_color)
                 y += font.getbbox(tailscale_stat_str)[3]
         else:
-            wifi_stats_str1="conn. ur phone wifi to:"
+            wifi_stats_str1="conn. ur phone network to:"
             wifi_stats_str2 = f"{wifi_ckpt_arr[1]}."
             wifi_stats_str3 = f"addr: {wifi_ckpt_arr[2]}:{wifi_ckpt_arr[3]}"
             wifi_stat_color = "#FFFFFF"

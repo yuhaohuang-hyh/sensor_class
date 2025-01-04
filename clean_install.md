@@ -224,12 +224,12 @@ exit 0
 - Connect Raspberry Pi to your computer using USB cable (use the "USB" port, and not "PWR" port)
 - Wait for booting to finish (Usually happens when the led light stops blinking, or blinks at a slower rate)
 
-## Step 4.1: Connect to Raspberry Pi via pre-configured Wifi
+## 4.1: Connect to Raspberry Pi via pre-configured Wifi
 
 - Test if RPI is up and running by pinging `raspberrypi` in terminal
 - Connect to Raspberry Pi via SSH using `ssh pi@raspberrypi` with password <YOUR_PASSWORD>
 
-## Step 4.2: Check if all the modules are loaded
+## 4.2: Check if all the modules are loaded
 
 - Run `lsmod | grep g_ether` to check if `g_ether` module is loaded
 ```bash
@@ -275,7 +275,7 @@ wlan0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
         TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
 ```
 
-## Step 4.3: Assign static IP to USB Ethernet interface
+## 4.3: Assign static IP to USB Ethernet interface
 
 - Run `sudo ifconfig usb0 192.168.2.2 netmask 255.255.255.0`
 - Run `ifconfig usb0` to check if the IP is assigned to the interface
@@ -289,7 +289,7 @@ usb0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
         TX packets 29  bytes 3663 (3.5 KiB)
         TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
 ```
-## Step 4.4: Configure RNDIS/Ethernet Gadget on your MACOS
+## 4.4: Configure RNDIS/Ethernet Gadget on your MACOS
 
 - Open System Preferences -> Network
 - Check if `RNDIS/Ethernet Gadget` is visible in the panel
@@ -302,7 +302,7 @@ usb0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
   - DNS Server: `8.8.8.8`
 - Click Apply/Ok
 
-## Step 4.5: Test the connection
+## 4.5: Test the connection
 
 - Turn off the wifi on your computer
 - Run `ping pi@raspberrypi.local` in terminal
@@ -372,6 +372,10 @@ For connection over wifi, connect your phone to the wifi hotspot `RPI-Zero` and 
 ## Step 6: Setup environment for on-device ML inferences
 
 ## Step 7: Setup environment for remote ML inferences
+
+## Step 8: Create custom RPI image for deploying your project
+
+
 
 
 

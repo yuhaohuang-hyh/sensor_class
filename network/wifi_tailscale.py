@@ -1,6 +1,6 @@
 import subprocess
 import os
-from utils import get_logger
+from net_utils import get_logger
 import time
 import traceback
 from pathlib import Path

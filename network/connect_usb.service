@@ -5,6 +5,7 @@ After=multi-user.target
 [Service]
 Type=idle
 User=root
+ExecStartPre=/bin/chmod +x /home/pi/rpi-zero-setup/network/connect_usb.sh
 ExecStart=/home/pi/rpi-zero-setup/network/connect_usb.sh
 Restart=always
 RestartSec=60

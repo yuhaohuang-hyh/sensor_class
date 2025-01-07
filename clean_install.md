@@ -364,18 +364,65 @@ The `connect_usb.service` might reboot your RPI a few times to set correct hostn
 
 For connection over wifi, connect your phone to the wifi hotspot `RPI-Zero` and the `Wifi-Connect` page should automatically open. If not, you can manually open it at `192.168.42.5:80` in your browser. Follow the instructions to add your wifi credentials. If connected, the access point will disappear, and if not connected, it will restart on its own.
 
-## 5.3 Setup qwiic shield
+# 5.2: Setup python environment
 
-## 5.4 Setup RPI-sensehat
+The bookworm os do not support direct installation of custom packages in system python. So, we will create a virtual environment and make it default. To do that, enter following code in `.bashrc` file
 
+```bash
+$ nano ~/.bashrc
+# Add the following lines at the end of the file
 
-## Step 6: Setup environment for on-device ML inferences
+#----------------------
+# Initialize virtual environment
+VENV_PATH="/home/pi/.venv"
+# Check if venv exists
+if [ ! -d "$VENV_PATH" ]; then
+    echo "Virtual environment not found at $VENV_PATH"
+    echo "Creating new virtual environment..."
+    python3 -m venv "$VENV_PATH" --system-site-packages
+fi
 
-## Step 7: Setup environment for remote ML inferences
+# Activate the virtual environment
+source "$VENV_PATH/bin/activate"
+echo "Virtual environment is activated"
+echo "Python path: $(which python)"
+#----------------------
 
-## Step 8: Create custom RPI image for deploying your project
+# save and exit the file
+$ sudo reboot now
 
+```
+One rebooted, you should see the virtual environment activated by default. You can check the python path by running `which python` in terminal. It should point to the virtual environment python path.
 
+## 5.3: Integrate Sensors with RPI
 
+We have integrated the support for various i2c sensors from [adafruit](https://www.adafruit.com/) and [waveshare](https://www.waveshare.com/wiki/Sense_HAT_(B)). You can follow the scripts at `rpi-zero-setup/sensing/adafruit_i2c` and `rpi-zero-setup/sensing/sensehat_b` for more information.
 
+## Step 6: Create custom RPI image for deploying your project
 
+To create backup img for your RPI setup, you can use image-utils along with rpi-zero-setup repository.
+
+```bash
+# Install the image utils
+
+$ cd /home/pi/rpi-zero-setup/RonR-RPI-image-utils
+$ sudo install --mode=755 image-* /usr/local/sbin
+
+# Create backup image with path as /mnt/<your_image_name>.img. Make sure you only create image in /mnt/ folder, any other folder is not allowed
+$ sudo image-backup # follow the instructions
+
+Image file to create? /mnt/<your_image_name>.img
+
+Initial image file ROOT filesystem size (MB) [2317]? 2400
+
+Added space for incremental updates after shrinking (MB) [0]? 200
+
+Create /mnt/<your_image_name>.img (y/n)?y
+```
+
+This will take a while, but create a backup img of your current setup. You can use this img to flash any other RPI with the same setup.
+For more details, check the [RonR-RPI-image-utils](https://github.com/seamusdemora/RonR-RPi-image-utils) for documentation & support.
+
+# Contact
+
+For any queries or help, you can contact me at [prasoonpatidar@cmu.edu](mailto:prasoonpatidar@cmu.edu) or create an issue in the repository. I will try to respond as soon as possible.

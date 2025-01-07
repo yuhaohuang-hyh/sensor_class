@@ -116,7 +116,7 @@ cat << EOF > /etc/network/interfaces.d/usb0
 auto usb0
 allow-hotplug usb0
 iface usb0 inet static
-    address 192.168.2.2
+    address 192.168.11.2
     netmask 255.255.255.0
     gateway 192.168.2.1
 EOF
@@ -205,9 +205,9 @@ cat << EOF > /etc/network/interfaces.d/usb0
 auto usb0
 allow-hotplug usb0
 iface usb0 inet static
-    address 192.168.2.2
+    address 192.168.11.2
     netmask 255.255.255.0
-    gateway 192.168.2.1
+    gateway 192.168.11.1
 EOF # New Lines till here
 rm -f /boot/firstrun.sh
 sed -i 's| systemd.run.*||g' /boot/cmdline.txt
@@ -277,11 +277,11 @@ wlan0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
 
 ## 4.3: Assign static IP to USB Ethernet interface
 
-- Run `sudo ifconfig usb0 192.168.2.2 netmask 255.255.255.0`
+- Run `sudo ifconfig usb0 192.168.11.2 netmask 255.255.255.0`
 - Run `ifconfig usb0` to check if the IP is assigned to the interface
 ```bash
 usb0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
-        inet 192.168.2.2  netmask 255.255.255.0  broadcast 192.168.2.255
+        inet 192.168.11.2  netmask 255.255.255.0  broadcast 192.168.11.255
         inet6 fe80::1875:c2ff:fe2d:2d63  prefixlen 64  scopeid 0x20<link>
         ether 1a:75:c2:2d:2d:63  txqueuelen 1000  (Ethernet)
         RX packets 42  bytes 12597 (12.3 KiB)
@@ -295,7 +295,7 @@ usb0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
 - Check if `RNDIS/Ethernet Gadget` is visible in the panel
 - Go to details, TCP/IP tab and configure the IPv4 manually:
   - Configure IPv4: Manually
-  - IP Address: `192.168.2.1`
+  - IP Address: `192.168.11.1`
   - Subnet Mask: `255.255.255.0`
   - Leave the Router field empty
 - Go to details, DNS tab and Add the DNS manually:
@@ -305,14 +305,14 @@ usb0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
 ## 4.5: Test the connection
 
 - Turn off the wifi on your computer
-- Run `ping pi@raspberrypi.local` in terminal
-- You should see the ping response from Raspberry Pi with IP 192.168.2.2
+- Run `ping raspberrypi.local` in terminal
+- You should see the ping response from Raspberry Pi with IP 192.168.11.2
 ```bash
-PING raspberrypi.local (192.168.2.2): 56 data bytes
-64 bytes from 192.168.2.2: icmp_seq=0 ttl=64 time=3.968 ms
-64 bytes from 192.168.2.2: icmp_seq=1 ttl=64 time=1.033 ms
-64 bytes from 192.168.2.2: icmp_seq=2 ttl=64 time=1.000 ms
-64 bytes from 192.168.2.2: icmp_seq=3 ttl=64 time=0.977 ms
+PING raspberrypi.local (192.168.11.2): 56 data bytes
+64 bytes from 192.168.11.2: icmp_seq=0 ttl=64 time=3.968 ms
+64 bytes from 192.168.11.2: icmp_seq=1 ttl=64 time=1.033 ms
+64 bytes from 192.168.11.2: icmp_seq=2 ttl=64 time=1.000 ms
+64 bytes from 192.168.11.2: icmp_seq=3 ttl=64 time=0.977 ms
 ^C
 --- raspberrypi.local ping statistics ---
 4 packets transmitted, 4 packets received, 0.0% packet loss

@@ -3,7 +3,7 @@ IS_CONNECTED=$(ifconfig | grep usb0)
 
 if [ -z "$IS_CONNECTED" ]; then
   echo "usb0 not connected, connecting..."
-  ifconfig usb0 192.168.2.2 netmask 255.255.255.0
+  ifconfig usb0 192.168.11.2 netmask 255.255.255.0
   echo "usb0 connected"
   sleep 5
   IP_ADDRESS=$(ifconfig usb0 | grep "inet " | awk '{print $2}')

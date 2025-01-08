@@ -1,6 +1,7 @@
 import time
 import lgpio as sbc
-from SHTC3 import SHTC3, SHTC3_I2C_ADDRESS
+# from SHTC3 import SHTC3, SHTC3_I2C_ADDRESS
+from sensing.sensehat_b.temp_humidity.SHTC3 import SHTC3, SHTC3_I2C_ADDRESS
 
 if __name__ == "__main__":
     try:

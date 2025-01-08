@@ -1,0 +1,72 @@
+echo "------------------------------------------------------------------------"
+echo Some Customizations for the BASH shell. Edit and customize as needed.....
+echo "------------------------------------------------------------------------"
+
+#set -x
+echo Setting up aliases
+        alias l='ls -lh --color=auto'
+        alias lt='ls -lt --color=auto'
+        alias la='ls -a --color=auto'
+        alias ll='ls -al --color=auto'
+
+        alias cvs="cvs -q "
+
+        alias grep='grep --color=auto'
+        alias fgrep='fgrep --color=auto'
+        alias egrep='egrep --color=auto'
+
+        alias s='screen -x'
+        alias e='exit'
+        alias d='du -m -d 1 | sort -n'
+
+#set +x
+
+# Set BASH Prompt to something nicer. Save it first into SAVE_PROMPT variable and then rewrite PS1
+SAVE_PROMPT=$PS1 #PS1="${debian_chroot:+($debian_chroot)}\u@\h: \W\$"
+PS1='\[\033[01;32m\]\u\[\033[01;37m\]@\[\033[01;31m\]\h \[\033[00;36m\]{\[\033[01;36m\]\w\[\033[00;36m\]}\[\033[01;32m\]#  \[\033[00m\]'
+
+echo "------------------------------------------------------------------"
+
+# [YA] I forget, but I think this was to deal with SSH_AGENTS
+# and screen sessions and their interactions. :-)
+
+case "$TERM" in
+    screen)
+           export SSH_AUTH_SOCK=~/.ssh/ssh_auth_sock
+        ;;
+         *)
+           if [[ -n "$SSH_AUTH_SOCK" ]]; then
+               ln -sf $SSH_AUTH_SOCK ~/.ssh/ssh_auth_sock
+           fi
+        ;;
+esac
+
+alias screen-ssh-load='export SSH_AUTH_SOCK=~/.ssh/ssh_auth_sock'
+
+#----------------------
+# Initialize virtual environment to enable custom package installation
+echo "Initializing virtual environment..."
+VENV_PATH="/home/pi/.venv"
+# Check if venv exists
+if [ ! -d "$VENV_PATH" ]; then
+    echo "Virtual environment not found at $VENV_PATH"
+    echo "Creating new virtual environment..."
+    python3 -m venv "$VENV_PATH" --system-site-packages
+fi
+
+# Activate the virtual environment
+source "$VENV_PATH/bin/activate"
+echo "Virtual environment is activated"
+echo "Python path: $(which python)"
+
+# Add custom packages to PYTHONPATH
+export PYTHONPATH="$PYTHONPATH:/home/pi/rpi-zero-setup"
+#----------------------
+
+# on first login, run 17722-setup.sh to enable hostname and other customizations
+if [ ! -f /home/pi/.firstlogin ]; then
+    echo "Running first login setup script..."
+    chmod +x /home/pi/rpi-zero-setup/17722-setup.sh
+    /home/pi/rpi-zero-setup/17722-setup.sh
+    touch /home/pi/.firstlogin
+fi

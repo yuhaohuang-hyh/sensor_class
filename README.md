@@ -26,7 +26,7 @@ $ tar -xvf rpizero_sensingsystems_v<version>.tar.gz
 - Press "Next"
 - Select **NO** for OS Customization and wait for the image to be written to the SD card
 
-## Step 3: Configure RNDIS/Ethernet Gadget on your MACOS
+## Step 3a:(MACOS) Configure RNDIS/Ethernet Gadget on your MACOS
 
 - Open System Preferences -> Network
 - Check if `RNDIS/Ethernet Gadget` is visible in the panel
@@ -38,6 +38,8 @@ $ tar -xvf rpizero_sensingsystems_v<version>.tar.gz
 - Go to details, DNS tab and Add the DNS manually:
   - DNS Server: `8.8.8.8`
 - Click Apply/Ok
+
+## Step 3b:(MACOS) Configure RNDIS/Ethernet Gadget on your MACOS
 
 ## Step 3: Insert SD Card into Raspberry Pi Zero W and Power On
 

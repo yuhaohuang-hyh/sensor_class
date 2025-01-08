@@ -1,4 +1,5 @@
 from AD import SGM58031,SGM_POINTER_CONFIG
+from sensing.sensehat_b.analog2digital.AD import SGM58031,SGM_POINTER_CONFIG
 import time
 
 if __name__ == '__main__':

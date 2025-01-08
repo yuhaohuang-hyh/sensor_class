@@ -1,6 +1,7 @@
 #!/usr/bin/python
 import time
-from TCS34725 import TCS34725
+# from TCS34725 import TCS34725
+from sensing.sensehat_b.color.TCS34725 import TCS34725
 import traceback
 # try:
 Light=TCS34725(0X29, debug=False)

@@ -364,39 +364,35 @@ The `connect_usb.service` might reboot your RPI a few times to set correct hostn
 
 For connection over wifi, connect your phone to the wifi hotspot `RPI-Zero` and the `Wifi-Connect` page should automatically open. If not, you can manually open it at `192.168.42.5:80` in your browser. Follow the instructions to add your wifi credentials. If connected, the access point will disappear, and if not connected, it will restart on its own.
 
-# 5.2: Setup python environment
+# 5.2: Setup python environment & Customize Bashrc
 
-The bookworm os do not support direct installation of custom packages in system python. So, we will create a virtual environment and make it default. To do that, enter following code in `.bashrc` file
+The bookworm os do not support direct installation of custom packages in system python. So, we will create a virtual environment and make it default. To do that, enter following code in `.bashrc` file. There are further customization that are needed to support students in their development environment.
 
+All these customizations are available in `rpi-zero-setup/.bashrc_sensingsystems` script. To enable this at bootup, you can add the following lines in `.bashrc` file.
 ```bash
 $ nano ~/.bashrc
 # Add the following lines at the end of the file
-
-#----------------------
-# Initialize virtual environment
-VENV_PATH="/home/pi/.venv"
-# Check if venv exists
-if [ ! -d "$VENV_PATH" ]; then
-    echo "Virtual environment not found at $VENV_PATH"
-    echo "Creating new virtual environment..."
-    python3 -m venv "$VENV_PATH" --system-site-packages
-fi
-
-# Activate the virtual environment
-source "$VENV_PATH/bin/activate"
-echo "Virtual environment is activated"
-echo "Python path: $(which python)"
-#----------------------
-
-# save and exit the file
-$ sudo reboot now
-
+chmod +x /home/pi/rpi-zero-setup/.bashrc_sensingsystems
+source /home/pi/rpi-zero-setup/.bashrc_sensingsystems
+# save and run the source command
+$ source ~/.bashrc
 ```
+
 One rebooted, you should see the virtual environment activated by default. You can check the python path by running `which python` in terminal. It should point to the virtual environment python path.
 
-## 5.3: Integrate Sensors with RPI
+## 5.3: Install basic packages
 
-We have integrated the support for various i2c sensors from [adafruit](https://www.adafruit.com/) and [waveshare](https://www.waveshare.com/wiki/Sense_HAT_(B)). You can follow the scripts at `rpi-zero-setup/sensing/adafruit_i2c` and `rpi-zero-setup/sensing/sensehat_b` for more information.
+We have created a script to install basic packages for development. You can run the following command to install the packages.
+
+```bash
+$ chmod +x /home/pi/rpi-zero-setup/install_packages.sh
+$ sudo /home/pi/rpi-zero-setup/install_packages.sh # system packages
+$ pip install -r /home/pi/rpi-zero-setup/requirements.txt # python packages
+```
+
+## 5.4: Integrate Sensors with RPI
+
+We have integrated the support for various i2c sensors from [adafruit](https://www.adafruit.com/) and [waveshare](https://www.waveshare.com/wiki/Sense_HAT_(B)). You can follow the scripts at `rpi-zero-setup/sensing/adafruit_i2c` and `rpi-zero-setup/sensing/sensehat_c` for more information.
 
 ## Step 6: Create custom RPI image for deploying your project
 

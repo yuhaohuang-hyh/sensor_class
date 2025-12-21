@@ -110,7 +110,53 @@ Now your Mac and Pi are directly connected via USB, and you can SSH into your Pi
 </summary>
 </details>
 
+## Step 5: Clone Development Repository
 
-## Step 5: Setup Wifi AP (Optional)
+> **Note:** All next steps will require custom code from our development repository to proceed.
+
+
+- Clone the repository in root dir
+```bash
+git clone -b dev/64bit https://github.com/prasoonpatidar/rpi-zero-setup.git
+cd rpi-zero-setup/network
+```
+
+
+## Step 6: Setup Network Services
+
+Now we'll set up the network services on your Raspberry Pi. There are two services:
+
+1. `setup_hostname.service`: This service will change the network hostname to `rpi-<MAC_ADDRESS>` (MAC address without colons) based on the wlan0 MAC address for easy identification on the network. This service may reboot your Pi once to apply the hostname changes.
+2. `connect_wifi.service`: This service will broadcast a WiFi hotspot with SSID `RPI-Zero (<MAC_ADDRESS>)` (MAC address without colons), which can be connected from any device to remotely set up WiFi credentials.
+
+```bash
+# Make custom scripts executable
+chmod +x /home/pi/rpi-zero-setup/network/setup_hostname.sh
+chmod +x /home/pi/rpi-zero-setup/network/connect_wifi.py
+
+# Copy services to /etc/systemd/system
+sudo cp /home/pi/rpi-zero-setup/network/setup_hostname.service /etc/systemd/system/
+sudo cp /home/pi/rpi-zero-setup/network/connect_wifi.service /etc/systemd/system/
+
+# Enable services
+sudo systemctl enable setup_hostname.service
+sudo systemctl enable connect_wifi.service
+
+# Start services
+sudo systemctl start setup_hostname.service
+sudo systemctl start connect_wifi.service
+
+# Reboot your Pi so the services take effect
+sudo reboot now
+```
+
+The `setup_hostname.service` might reboot your RPI once to set the correct hostname. Once it has successfully rebooted, you can connect to RPI using `ssh pi@rpi-<MAC_ADDRESS>.local` with your password.
+
+For connection over WiFi, connect your phone or computer to the WiFi hotspot named like `RPI-Zero (<MAC_ADDRESS>)`. The WiFi-Connect setup page should pop up automatically; if it doesn't, open `http://192.168.42.5:80` in your browser. Use the page to enter your WiFi credentials. If the Pi connects successfully to your WiFi network, the access point will disappear; if it fails, it will restart and you can try again.
+
+
+
+
+
 
 

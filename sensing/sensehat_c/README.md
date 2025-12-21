@@ -36,9 +36,30 @@ Before using the SenseHAT C, you need to enable the I2C interface on your Raspbe
 You should see output like `/dev/i2c-1` if the I2C interface is enabled successfully.
 
 
-## Step 3: Install supporting python packages
+## Step 3: Running Sensing Modules
 
+To run any of the sensing modules, navigate to the respective folder and run the `run.py` file:
+
+```bash
+# For temperature and humidity sensor
+cd temp_humidity
+python run.py
+
+# For pressure sensor (also include temperature values)
+cd pressure
+python run.py
+
+# For IMU (accelerometer, gyroscope and magnetometer)
+cd imu
+python run.py
+
+# For color sensor
+cd color
+python run.py
+
+# For analog-to-digital converter pins AIN0 to AIN3
+cd analog2digital
+python run.py
 ```
 
-```
-
+Each module can be run independently by navigating to its folder and executing `python run.py`.

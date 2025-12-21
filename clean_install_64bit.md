@@ -152,9 +152,21 @@ The `setup_hostname.service` might reboot your RPI once to set the correct hostn
 For connection over WiFi, connect your phone or computer to the WiFi hotspot named like `RPI-Zero (<MAC_ADDRESS>)`. The WiFi-Connect setup page should pop up automatically; if it doesn't, open `http://192.168.42.5:80` in your browser. Use the page to enter your WiFi credentials. If the Pi connects successfully to your WiFi network, the access point will disappear; if it fails, it will restart and you can try again.
 
 
-## Step 7: Setup SenseHat C.
+## Step 7: Setup SenseHat C
 
+For detailed setup instructions, please refer to the [SenseHat C README](sensing/sensehat_c/README.md).
 
+The setup involves:
+1. **Setting up Python environment** using `uv` with system site packages
+2. **Enabling I2C interface** via `raspi-config`
+3. **Running sensing modules** by navigating to each module folder and executing `python run.py`
 
+The SenseHat C includes the following sensors:
+- Temperature and humidity sensor (`temp_humidity/`)
+- Pressure sensor with temperature values (`pressure/`)
+- IMU with accelerometer, gyroscope, and magnetometer (`imu/`)
+- Color sensor (`color/`)
+- Analog-to-digital converter for pins AIN0 to AIN3 (`analog2digital/`)
 
+Each module can be run independently. See the [README](sensing/sensehat_c/README.md) for complete setup and usage instructions.
 

@@ -63,3 +63,27 @@ python run.py
 ```
 
 Each module can be run independently by navigating to its folder and executing `python run.py`.
+
+
+## Step 3: install lgpio for cpp based IMU (used for default server)
+
+### 3a. Install the lgpio library 
+
+```bash
+sudo su
+wget https://github.com/joan2937/lg/archive/master.zip
+unzip master.zip
+cd lg-master
+sudo make install 
+# For more information, please refer to the official website: https://github.com/gpiozero/lg
+```
+
+
+### 3b. Test by compiling and running the lgpio example code
+
+```bash
+$ cd imu/lgpio
+$ sudo make
+$ sudo ./main # should print the same thing as python run.
+```
+

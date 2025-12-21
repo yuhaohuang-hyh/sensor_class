@@ -1,4 +1,8 @@
 import time
+import sys
+if "/home/pi/rpi-zero-setup/" not in sys.path:
+    sys.path.insert(0, "/home/pi/rpi-zero-setup/")
+
 # from LPS22HB import LPS22HB, LPS_STATUS, LPS_PRESS_OUT_XL, LPS_PRESS_OUT_L, LPS_PRESS_OUT_H, LPS_TEMP_OUT_L, LPS_TEMP_OUT_H
 from sensing.sensehat_c.pressure.LPS22HB import LPS22HB, LPS_STATUS, LPS_PRESS_OUT_XL, LPS_PRESS_OUT_L, LPS_PRESS_OUT_H, LPS_TEMP_OUT_L, LPS_TEMP_OUT_H
 

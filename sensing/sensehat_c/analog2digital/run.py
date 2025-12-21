@@ -1,4 +1,8 @@
 # from AD import ADS1015,ADS_POINTER_CONFIG
+import sys
+if "/home/pi/rpi-zero-setup/" not in sys.path:
+    sys.path.insert(0, "/home/pi/rpi-zero-setup/")
+
 from sensing.sensehat_c.analog2digital.AD import ADS1015,ADS_POINTER_CONFIG
 import time
 

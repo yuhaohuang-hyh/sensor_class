@@ -143,11 +143,8 @@ sudo systemctl enable setup_hostname.service
 sudo systemctl enable connect_wifi.service
 
 # Start services
-sudo systemctl start setup_hostname.service
 sudo systemctl start connect_wifi.service
-
-# Reboot your Pi so the services take effect
-sudo reboot now
+sudo systemctl start setup_hostname.service # as soon as you will start this, the device will reboot itself.
 ```
 
 The `setup_hostname.service` might reboot your RPI once to set the correct hostname. Once it has successfully rebooted, you can connect to RPI using `ssh pi@rpi-<MAC_ADDRESS>.local` with your password.
@@ -155,6 +152,7 @@ The `setup_hostname.service` might reboot your RPI once to set the correct hostn
 For connection over WiFi, connect your phone or computer to the WiFi hotspot named like `RPI-Zero (<MAC_ADDRESS>)`. The WiFi-Connect setup page should pop up automatically; if it doesn't, open `http://192.168.42.5:80` in your browser. Use the page to enter your WiFi credentials. If the Pi connects successfully to your WiFi network, the access point will disappear; if it fails, it will restart and you can try again.
 
 
+## Step 7: Setup SenseHat C.
 
 
 

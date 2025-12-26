@@ -1,0 +1,22 @@
+[Unit]
+Description=IMU TCP Streaming Server
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio
+ExecStart=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio/imu_server 8765
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening (optional)
+PrivateTmp=yes
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

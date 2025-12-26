@@ -65,9 +65,9 @@ python run.py
 Each module can be run independently by navigating to its folder and executing `python run.py`.
 
 
-## Step 3: install lgpio for cpp based IMU (used for default server)
+## Step 4: install lgpio for cpp based IMU (used for default server)
 
-### 3a. Install the lgpio library 
+### 4a. Install the lgpio library 
 
 ```bash
 sudo su
@@ -79,11 +79,99 @@ sudo make install
 ```
 
 
-### 3b. Test by compiling and running the lgpio example code
+### 4b. Test by compiling and running the lgpio example code
 
 ```bash
 $ cd imu/lgpio
 $ sudo make
 $ sudo ./main # should print the same thing as python run.
+```
+
+### 4c. Build the IMU TCP Server
+
+```bash
+$ cd imu/lgpio
+$ sudo make imu_server
+```
+
+### 4d. Test the IMU Server manually (optional)
+
+```bash
+$ sudo ./imu_server
+# In another terminal, connect with:
+# nc localhost 8765
+# Then type: START
+# You should see JSON data streaming
+# Type: STOP to stop streaming
+# Type: DISCONNECT to close connection
+```
+
+## Step 5: Setup IMU Server as a System Service
+
+To have the IMU server start automatically on boot:
+
+### 5a. Update the service file paths (if needed)
+
+Edit `imu/lgpio/server/imu_server.service` and verify the paths match your installation:
+```bash
+WorkingDirectory=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio
+ExecStart=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio/imu_server 8765
+```
+
+If you installed the repo in a different location, update these paths accordingly.
+
+### 5b. Install and enable the service
+
+```bash
+# Copy the service file to systemd directory
+sudo cp imu/lgpio/server/imu_server.service /etc/systemd/system/
+
+# Reload systemd to recognize the new service
+sudo systemctl daemon-reload
+
+# Enable the service to start on boot
+sudo systemctl enable imu_server.service
+
+# Start the service immediately
+sudo systemctl start imu_server.service
+
+# Check service status
+sudo systemctl status imu_server.service
+```
+
+### 5c. Useful service management commands
+
+```bash
+# Stop the service
+sudo systemctl stop imu_server.service
+
+# Restart the service
+sudo systemctl restart imu_server.service
+
+# Disable auto-start on boot
+sudo systemctl disable imu_server.service
+
+# View service logs
+sudo journalctl -u imu_server.service -f
+
+# View recent logs
+sudo journalctl -u imu_server.service -n 50
+```
+
+### 5d. Testing the service
+
+Once the service is running, you can connect to it from any machine on the network:
+
+```bash
+# From the Raspberry Pi
+nc localhost 8765
+
+# From another machine (replace with Pi's IP address)
+nc 192.168.1.100 8765
+
+# Then type commands:
+START     # Begin streaming IMU data
+STOP      # Stop streaming
+DISCONNECT # Close connection
 ```
 

@@ -74,7 +74,6 @@ void handle_client(int client_socket) {
     char cmd_buffer[CMD_BUFFER_SIZE];
     char json_buffer[BUFFER_SIZE];
     int streaming = 0;
-    int imu_initialized = 0;
     
     // Set TCP_NODELAY for low latency
     int flag = 1;
@@ -120,12 +119,6 @@ void handle_client(int client_socket) {
 
             // Parse commands
             if (strcmp(cmd_buffer, "START") == 0) {
-                if (!imu_initialized) {
-                    printf("Initializing IMU...\n");
-                    imuInit();
-                    imu_initialized = 1;
-                    usleep(100000); // Give IMU time to stabilize
-                }
                 streaming = 1;
                 printf("Started streaming\n");
             }
@@ -147,7 +140,7 @@ void handle_client(int client_socket) {
         }
 
         // Stream IMU data if active
-        if (streaming && imu_initialized) {
+        if (streaming) {
             IMU_ST_ANGLES_DATA angles;
             IMU_ST_SENSOR_DATA gyro;
             IMU_ST_SENSOR_DATA accel;
@@ -198,6 +191,12 @@ int main(int argc, char *argv[]) {
     // Set up signal handlers
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);
+
+    // Initialize IMU once at startup
+    printf("Initializing IMU...\n");
+    imuInit();
+    printf("IMU initialized successfully\n");
+    usleep(100000); // Give IMU time to stabilize
 
     int server_fd = setup_server_socket(port);
     if (server_fd < 0) {

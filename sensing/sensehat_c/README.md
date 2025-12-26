@@ -175,3 +175,34 @@ STOP      # Stop streaming
 DISCONNECT # Close connection
 ```
 
+### 5e. Troubleshooting the service
+
+If the service fails to start:
+
+```bash
+# Check service status and errors
+sudo systemctl status imu_server.service
+
+# View detailed logs
+sudo journalctl -u imu_server.service -n 50
+
+# Check if I2C is working
+ls /dev/i2c-*
+sudo i2cdetect -y 1
+
+# Try running manually to see errors
+cd ~/rpi-zero-setup/sensing/sensehat_c/imu/lgpio
+sudo ./imu_server
+
+# If it works manually but not as service, the issue might be timing
+# The service waits 2 seconds for I2C to be ready, but you may need more
+# Edit the service file and increase the sleep time:
+sudo nano /etc/systemd/system/imu_server.service
+# Change: ExecStartPre=/bin/sleep 2
+# To:     ExecStartPre=/bin/sleep 5
+
+# Then reload and restart:
+sudo systemctl daemon-reload
+sudo systemctl restart imu_server.service
+```
+

@@ -26,9 +26,13 @@ struct CameraConfig {
 };
 
 void signal_handler(int signum) {
+    std::cout << "\nReceived signal " << signum << ", shutting down..." << std::endl;
     running = 0;
     if (camera_pid > 0) {
+        std::cout << "Killing camera process " << camera_pid << std::endl;
         kill(camera_pid, SIGTERM);
+        usleep(100000);  // Wait 100ms
+        kill(camera_pid, SIGKILL);  // Force kill if still alive
     }
 }
 
@@ -161,7 +165,7 @@ public:
                    "--width", width_str,
                    "--height", height_str,
                    "--framerate", fps_str,
-                   "--intra", gop_str,           // GOP size
+                   "--intra", gop_str,           // GOP size (I-frame interval)
                    "-o", "-",                    // Output to stdout
                    NULL);
             
@@ -212,11 +216,23 @@ public:
         
         // Kill camera process
         if (pid > 0) {
+            std::cout << "Stopping camera process " << pid << std::endl;
             kill(pid, SIGTERM);
             
-            // Wait for process to exit
+            // Wait for process to exit with timeout
             int status;
-            waitpid(pid, &status, 0);
+            pid_t result = waitpid(pid, &status, WNOHANG);
+            if (result == 0) {
+                // Process still running after SIGTERM, wait a bit
+                usleep(200000);  // 200ms
+                result = waitpid(pid, &status, WNOHANG);
+                if (result == 0) {
+                    // Still running, force kill
+                    std::cout << "Force killing camera process" << std::endl;
+                    kill(pid, SIGKILL);
+                    waitpid(pid, &status, 0);
+                }
+            }
             pid = -1;
             camera_pid = -1;
         }

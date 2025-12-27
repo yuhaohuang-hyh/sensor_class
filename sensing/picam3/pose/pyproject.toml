@@ -1,0 +1,11 @@
+[project]
+name = "pose"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "numpy>=1.24.4",
+    "opencv-python-headless>=4.11.0.86",
+    "tflite-runtime>=2.14.0",
+]

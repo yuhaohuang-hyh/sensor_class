@@ -9,7 +9,7 @@ from client import CameraClient
 
 
 def test_basic_connection(ip: str, port: int = 8554):
-    """Test basic connection, config, and streaming."""
+    """Test basic connection and streaming."""
     print("=" * 60)
     print("Test 1: Basic Connection")
     print("=" * 60)
@@ -22,14 +22,7 @@ def test_basic_connection(ip: str, port: int = 8554):
         print("❌ Connection failed")
         return False
     print("✓ Connected successfully")
-    
-    # Test configuration
-    print("\nConfiguring camera (640x480 @ 30fps)...")
-    if not client.config(width=640, height=480, fps=30):
-        print("❌ Configuration failed")
-        client.disconnect()
-        return False
-    print("✓ Configuration successful")
+    print("Note: Camera uses fixed 640x480 @ 15fps configuration")
     
     # Test streaming
     print("\nStarting stream...")
@@ -39,18 +32,18 @@ def test_basic_connection(ip: str, port: int = 8554):
         return False
     print("✓ Streaming started")
     
-    # Get a few frames
+    # Get a few frames (15 frames = 1 second at 15fps)
     print("\nReceiving frames...")
     frames_received = 0
-    for i in range(30):
+    for i in range(15):
         frame = client.get_frame(timeout=2.0)
         if frame is not None:
             frames_received += 1
             if i == 0:
                 print(f"✓ First frame: shape={frame.shape}, dtype={frame.dtype}")
-        time.sleep(0.033)  # ~30fps
+        time.sleep(0.067)  # ~15fps
     
-    print(f"✓ Received {frames_received}/30 frames")
+    print(f"✓ Received {frames_received}/15 frames")
     
     # Stop streaming
     print("\nStopping stream...")
@@ -62,7 +55,8 @@ def test_basic_connection(ip: str, port: int = 8554):
     client.disconnect()
     print("✓ Disconnected")
     
-    return frames_received > 20
+    # Pass if we received most frames (at least 10 out of 15)
+    return frames_received >= 10
 
 
 def test_reconnection(ip: str, port: int = 8554):
@@ -185,7 +179,7 @@ def test_display_stream(ip: str, port: int = 8554, duration: int = 10):
         print("❌ Connection failed")
         return False
     
-    client.config(width=640, height=480, fps=30)
+    print("Note: Camera uses fixed 640x480 @ 15fps configuration")
     client.start()
     
     print(f"\nDisplaying stream for {duration} seconds...")

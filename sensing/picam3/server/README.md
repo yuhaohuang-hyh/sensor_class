@@ -2,41 +2,43 @@
 
 A minimal, high-performance TCP server for streaming H.264 video from Raspberry Pi Camera using libcamera.
 
-## Features
-
+- **Always-running camera** - Camera starts once at server init and runs continuously
 - **Hardware H.264 encoding** - Uses Pi's built-in video encoder (minimal CPU usage)
-- **Simple TCP protocol** - Command-based API (START, STOP, CONFIG, DISCONNECT)
-- **Low latency** - Raw H.264 NAL units over TCP with `TCP_NODELAY`
+- **Simple TCP protocol** - Command-based API (START, STOP, DISCONNECT)
 - **Backpressure handling** - Non-blocking send with frame dropping prevents memory issues
-- **Configurable** - Resolution, FPS, and GOP size configurable at runtime
+- **Fixed configuration** - 640x480 @ 15fps for maximum reliability
 - **Single client** - Simple design for one client connection at a time
 
 ## Architecture
 
+### Always-Running Design
+
 ```
-┌─────────────┐      ┌──────────────┐      ┌──────────┐
-│ Pi Camera   │─────▶│ libcamera    │─────▶│ H.264 HW │
-│             │      │ C++ API      │      │ Encoder  │
-└─────────────┘      └──────────────┘      └────┬─────┘
-                                                 │
-                                                 ▼
-                                          ┌──────────────┐
-                                          │ TCP Server   │
-                                          │ (port 8554)  │
-                                          └──────┬───────┘
-                                                 │
-                                                 ▼
-                                          ┌──────────────┐
-                                          │ Python Client│
-                                          │ (PyAV decode)│
-                                          └──────┬───────┘
-                                                 │
-                                                 ▼
-                                          ┌──────────────┐
-                                          │ NumPy frames │
-                                          │ CV/ML ready  │
-                                          └──────────────┘
+Server Start
+    ↓
+rpicam-vid starts (640x480 @ 15fps)
+    ↓
+Captures continuously
+    ↓
+┌───────────────┬───────────────┐
+│ No Client     │ Client Connected
+│ (discard)     │ (forward on START)
+└───────────────┴───────────────┘
+    ↓                   ↓
+[Dropped]          TCP Stream (H.264)
+                        ↓
+                   Python Client
+                        ↓
+                   PyAV Decoder
+                        ↓
+                   NumPy Frames
 ```
+
+**Key Points:**
+- Camera runs from server start to shutdown
+- Frames discarded when no client is streaming
+- START/STOP commands control forwarding, not camera
+- Much more reliable than start/stop approach
 
 ## Dependencies
 
@@ -48,7 +50,7 @@ sudo apt update
 sudo apt install libcamera-apps
 
 # Verify camera is connected
-libcamera-hello --list-cameras
+rpicam-hello --list-cameras
 # or
 rpicam-vid --version
 ```
@@ -80,8 +82,6 @@ The compiled binary will be `camera_server`.
 # Custom port
 ./camera_server 9000
 ```
-
-**Note:** The server does NOT require `sudo` (unlike IMU server) as camera access via libcamera doesn't need elevated privileges.
 
 ### As a System Service
 
@@ -125,33 +125,20 @@ OK
 
 ### Commands
 
-| Command | Description | Response | Notes |
-|---------|-------------|----------|-------|
-| `START` | Begin streaming H.264 | Raw H.264 NAL units | Must configure first |
-| `STOP` | Stop streaming | `OK\n` | Can reconfigure after stop |
-| `CONFIG fps=30 width=640 height=480` | Set parameters | `OK\n` or `ERROR: msg\n` | Must be sent before START |
-| `DISCONNECT` | Close connection | Connection closes | |
+| Command | Description | Response |
+|---------|-------------|----------|
+| `START` | Begin forwarding H.264 to client | Raw H.264 NAL units |
+| `STOP` | Stop forwarding (camera keeps running) | `OK\n` |
+| `DISCONNECT` | Close connection | Connection closes |
 
-### CONFIG Parameters
+### Fixed Configuration
 
-| Parameter | Default | Range | Description |
-|-----------|---------|-------|-------------|
-| `fps` | 30 | 1-60 | Frames per second |
-| `width` | 640 | 320-1920 | Frame width in pixels |
-| `height` | 480 | 240-1080 | Frame height in pixels |
-| `gop` | 30 | 1-300 | GOP size (I-frame interval) |
-
-**Example:**
-```
-CONFIG fps=30 width=640 height=480 gop=30
-```
-
-### Data Format
-
-The server streams raw H.264 NAL units in Annex B format:
-- Each NAL unit is prefixed with a start code: `0x00 0x00 0x00 0x01` (4 bytes) or `0x00 0x00 0x01` (3 bytes)
-- Start codes allow easy parsing of the stream
-- Contains I-frames (keyframes) and P-frames (delta frames)
+| Parameter | Value | Why Fixed? |
+|-----------|-------|------------|
+| Resolution | 640x480 | Balanced quality/performance |
+| FPS | 15 | Sufficient for CV/ML, low CPU |
+| GOP Size | 15 frames | 1-second I-frame interval |
+| Codec | H.264 | Hardware accelerated |
 
 ## Python Client
 
@@ -160,26 +147,24 @@ See [backend/camera/](../../../backend/camera/) for the Python client implementa
 ### Basic Usage
 
 ```python
-from backend.camera import CameraClient
+from camera import CameraClient
 
-# Create client
-client = CameraClient(buffer_size=30)  # 1 second @ 30fps
+# Create client (buffer 15 frames = 1 second @ 15fps)
+client = CameraClient(buffer_size=15)
 
 # Connect
 client.connect("rpi-hostname.local", 8554)
 
-# Configure (optional, before START)
-client.config(fps=30, width=640, height=480)
-
-# Start streaming
+# Start streaming (camera already running at 640x480 @ 15fps)
 client.start()
 
 # Get frames (returns NumPy array in BGR format)
-frame = client.get_frame(timeout=1.0)  # shape: (height, width, 3)
+frame = client.get_frame(timeout=1.0)  # shape: (480, 640, 3)
 
 # Use with OpenCV
 import cv2
 cv2.imshow('Camera', frame)
+cv2.waitKey(1)
 
 # Stop streaming
 client.stop()
@@ -188,20 +173,6 @@ client.stop()
 client.disconnect()
 ```
 
-### Testing
-
-```bash
-cd backend/camera
-
-# Run all tests
-python test_connection.py rpi-hostname.local
-
-# Run specific test
-python test_connection.py rpi-hostname.local -t display
-
-# Display for 30 seconds
-python test_connection.py rpi-hostname.local -t display -d 30
-```
 
 ## Backpressure and Flow Control
 
@@ -251,37 +222,6 @@ except queue.Full:
 - If P-frames are dropped, decoder waits for next I-frame
 - Maximum recovery delay: 1 second
 
-### Guarantees
-
-| Scenario | Behavior |
-|----------|----------|
-| Connect, don't START | No frames captured, no resources used |
-| START, don't `get_frame()` | Frames dropped on both ends, no memory growth |
-| START, slow `get_frame()` | Client gets latest frames, old ones dropped |
-| Resume after pause | Decoding resumes at next I-frame (max 1s delay) |
-
-## Performance
-
-### CPU Usage
-
-- **Pi Zero 2W**: 5-10% at 640x480@30fps (hardware encoder does the work)
-- **Python client**: 10-20% for decoding (depends on resolution)
-
-### Latency
-
-- **End-to-end**: 50-100ms (camera → network → decoded frame)
-- **vs RTSP/VLC**: 200-500ms (4-5x faster!)
-
-### Bandwidth
-
-| Resolution | FPS | Bitrate (estimated) |
-|------------|-----|---------------------|
-| 640x480 | 30 | ~1-2 Mbps |
-| 1280x720 | 30 | ~3-5 Mbps |
-| 1920x1080 | 30 | ~8-12 Mbps |
-
-**Note:** Actual bitrate depends on scene complexity and motion.
-
 ## Troubleshooting
 
 ### Camera not found
@@ -326,36 +266,3 @@ CONFIG width=1280 height=720
 # Lower latency at cost of quality (more I-frames)
 CONFIG gop=15
 ```
-
-### Frames dropped
-
-This is normal if the client is slow. To reduce:
-- Increase client buffer size: `CameraClient(buffer_size=60)`
-- Lower FPS: `client.config(fps=15)`
-- Lower resolution: `client.config(width=320, height=240)`
-- Process frames faster in your application
-
-### Client decode errors
-
-Usually means waiting for I-frame after drops. This is normal and self-correcting within 1 second (default GOP size).
-
-## Comparison with Original RTSP Approach
-
-| Aspect | This Server | Original (rpicam-vid + cvlc) |
-|--------|-------------|------------------------------|
-| **CPU Usage** | 5-10% | 15-25% |
-| **Latency** | 50-100ms | 200-500ms |
-| **Memory** | ~20MB | ~50-80MB |
-| **Code Size** | ~500 LOC | 0 (external tools) |
-| **Configurability** | Runtime via commands | Command-line only |
-| **Integration** | Direct Python API | VLC subprocess |
-| **Backpressure** | Graceful frame drops | Can buffer excessively |
-
-## Similar Projects
-
-This server is modeled after the IMU server at [sensing/sensehat_c/imu/lgpio/server/](../../sensehat_c/imu/lgpio/server/), which streams sensor data using the same TCP command protocol pattern.
-
-## License
-
-Same as parent project.
-

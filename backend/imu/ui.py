@@ -1,13 +1,21 @@
 """Dear PyGui-based UI for real-time IMU data visualization."""
 
+import sys
+from pathlib import Path
+
+# Add backend directory to path for proper imports
+backend_dir = Path(__file__).parent.parent
+if str(backend_dir) not in sys.path:
+    sys.path.insert(0, str(backend_dir))
+
 import dearpygui.dearpygui as dpg
 from collections import deque
 import threading
 import time
 from typing import Dict, Any, Optional
 
-from .client import IMUClient
-from .processor import discover_processors, get_processors, clear_all_history
+from imu.client import IMUClient
+from imu.processor import discover_processors, get_processors, clear_all_history
 
 
 class IMUVisualizerApp:
@@ -281,7 +289,7 @@ class IMUVisualizerApp:
     
     def on_refresh_processors(self):
         """Refresh/reload all processors from the processors directory."""
-        from .processor import clear_processors, discover_processors, get_processors
+        from imu.processor import clear_processors, discover_processors, get_processors
         
         print("Refreshing processors...")
         

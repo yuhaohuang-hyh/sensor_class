@@ -183,6 +183,23 @@ public:
         bytes_sent = 0;
         bytes_dropped = 0;
         
+        // Give the process a moment to start and verify it didn't immediately fail
+        usleep(100000);  // 100ms
+        int status;
+        pid_t result = waitpid(pid, &status, WNOHANG);
+        if (result != 0) {
+            // Process already exited
+            std::cerr << "rpicam-vid failed to start. Check if:" << std::endl;
+            std::cerr << "  1. Camera is connected and enabled" << std::endl;
+            std::cerr << "  2. rpicam-vid is installed: which rpicam-vid" << std::endl;
+            std::cerr << "  3. Try manually: rpicam-vid -t 5000 -o test.h264" << std::endl;
+            close(camera_pipe);
+            camera_pipe = -1;
+            streaming = false;
+            camera_pid = -1;
+            return false;
+        }
+        
         std::cout << "Camera streaming started: " << config.width << "x" 
                   << config.height << " @ " << config.fps << " fps" << std::endl;
         return true;
@@ -404,14 +421,13 @@ int main(int argc, char* argv[]) {
     signal(SIGTERM, signal_handler);
     signal(SIGCHLD, SIG_IGN);  // Prevent zombie processes
 
-    // Check if rpicam-vid is available
+    // Check if rpicam-vid is available (warning only)
     if (system("which rpicam-vid > /dev/null 2>&1") != 0) {
-        std::cerr << "Error: rpicam-vid not found. Please install libcamera-apps:" << std::endl;
-        std::cerr << "  sudo apt install libcamera-apps" << std::endl;
-        return 1;
+        std::cerr << "Warning: rpicam-vid not found in PATH" << std::endl;
+        std::cerr << "If streaming fails, install with: sudo apt install libcamera-apps" << std::endl;
+    } else {
+        std::cout << "Camera initialized (using rpicam-vid)" << std::endl;
     }
-
-    std::cout << "Camera initialized (using rpicam-vid)" << std::endl;
 
     int server_fd = setup_server_socket(port);
     if (server_fd < 0) {

@@ -8,4 +8,5 @@ dependencies = [
     "numpy>=1.24.4",
     "opencv-python-headless>=4.11.0.86",
     "tflite-runtime>=2.14.0",
+    "av>=13.1.0",
 ]

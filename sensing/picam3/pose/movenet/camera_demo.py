@@ -9,13 +9,43 @@ import cv2
 import numpy as np
 import time
 import argparse
-import sys
-import os
+import socket
+import av
 from movenet_pose import MoveNetPose, draw_keypoints, draw_skeleton
 
-# Add parent directories to path to import camera client
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'backend'))
-from camera.client import CameraClient
+
+def connect_to_camera(ip: str, port: int, timeout: float = 5.0):
+    """Connect to camera service and return socket."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    sock.connect((ip, port))
+    
+    # Read welcome message
+    response = sock.recv(1024).decode().strip()
+    if response != "OK":
+        raise Exception(f"Unexpected response: {response}")
+    
+    return sock
+
+
+def start_stream(sock):
+    """Send START command to camera service."""
+    sock.send(b"START\n")
+    # Initialize H.264 decoder
+    decoder = av.codec.CodecContext.create('h264', 'r')
+    return decoder
+
+
+def stop_stream(sock):
+    """Send STOP command to camera service."""
+    sock.send(b"STOP\n")
+    time.sleep(0.1)
+    # Clear buffer
+    sock.settimeout(0.05)
+    try:
+        sock.recv(65536)
+    except socket.timeout:
+        pass
 
 
 def run_camera_demo(
@@ -42,10 +72,11 @@ def run_camera_demo(
     detector = MoveNetPose(model_path, num_threads=4)
     
     print(f"Connecting to camera service at {camera_ip}:{camera_port}...")
-    client = CameraClient(buffer_size=5)  # Small buffer for low latency
-    
-    if not client.connect(camera_ip, camera_port):
-        print("Error: Could not connect to camera service")
+    try:
+        sock = connect_to_camera(camera_ip, camera_port)
+        print("Connected!")
+    except Exception as e:
+        print(f"Error: Could not connect to camera service: {e}")
         print("\nTroubleshooting:")
         print("  1. Check if camera service is running: systemctl status camera_server")
         print("  2. Check IP address and port")
@@ -53,13 +84,16 @@ def run_camera_demo(
         return
     
     print("Starting camera stream...")
-    if not client.start():
-        print("Error: Could not start camera stream")
-        client.disconnect()
+    try:
+        decoder = start_stream(sock)
+        sock.settimeout(0.5)
+    except Exception as e:
+        print(f"Error: Could not start camera stream: {e}")
+        sock.close()
         return
     
-    # Get camera resolution from client
-    actual_width, actual_height = client.get_resolution()
+    # Fixed camera resolution (640x480)
+    actual_width, actual_height = 640, 480
     print(f"Camera resolution: {actual_width}x{actual_height}")
     
     # FPS tracking
@@ -72,62 +106,80 @@ def run_camera_demo(
     
     try:
         while True:
-            # Get frame from camera service (wait up to 1 second)
-            frame = client.get_frame(timeout=1.0)
-            if frame is None:
-                print("No frame received (timeout)")
-                continue
-            
-            frame_start = time.perf_counter()
-            
-            # Convert BGR to RGB for MoveNet
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            
-            # Run pose detection
-            keypoints, inference_time = detector.detect(frame_rgb)
-            
-            # Draw results on frame
-            draw_skeleton(frame, keypoints, threshold=threshold)
-            draw_keypoints(frame, keypoints, threshold=threshold)
-            
-            # Calculate FPS
-            frame_time = (time.perf_counter() - frame_start) * 1000
-            fps = 1000.0 / frame_time if frame_time > 0 else 0
-            fps_history.append(fps)
-            if len(fps_history) > 30:
-                fps_history.pop(0)
-            avg_fps = sum(fps_history) / len(fps_history)
-            
-            frame_count += 1
-            
-            if headless:
-                # Print results to console
-                if frame_count % 10 == 0:  # Every 10 frames
-                    kp_dict = detector.get_keypoints_pixels(
-                        keypoints, actual_height, actual_width, threshold
-                    )
-                    detected = len(kp_dict)
-                    print(f"Frame {frame_count}: {avg_fps:.1f} FPS, "
-                          f"inference {inference_time:.1f}ms, "
-                          f"{detected}/17 keypoints detected")
-            else:
-                # Add FPS overlay
-                if show_fps:
-                    info_text = f"FPS: {avg_fps:.1f} | Inference: {inference_time:.1f}ms"
-                    cv2.putText(frame, info_text, (10, 25), 
-                               cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-                
-                # Show frame
-                cv2.imshow('MoveNet Pose Estimation', frame)
-                
-                # Handle key presses
-                key = cv2.waitKey(1) & 0xFF
-                if key == ord('q'):
+            # Receive H.264 data from camera service
+            try:
+                data = sock.recv(65536)
+                if not data:
+                    print("Connection closed by server")
                     break
-                elif key == ord('s'):
-                    filename = f"pose_screenshot_{frame_count}.jpg"
-                    cv2.imwrite(filename, frame)
-                    print(f"Saved: {filename}")
+                
+                # Decode H.264 packet
+                packet = av.Packet(data)
+                frames = decoder.decode(packet)
+                
+                for av_frame in frames:
+                    frame_start = time.perf_counter()
+                    
+                    # Convert to numpy array (BGR format)
+                    frame = av_frame.to_ndarray(format='bgr24')
+                    
+                    # Convert BGR to RGB for MoveNet
+                    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    
+                    # Run pose detection
+                    keypoints, inference_time = detector.detect(frame_rgb)
+                    
+                    # Draw results on frame
+                    draw_skeleton(frame, keypoints, threshold=threshold)
+                    draw_keypoints(frame, keypoints, threshold=threshold)
+                    
+                    # Calculate FPS
+                    frame_time = (time.perf_counter() - frame_start) * 1000
+                    fps = 1000.0 / frame_time if frame_time > 0 else 0
+                    fps_history.append(fps)
+                    if len(fps_history) > 30:
+                        fps_history.pop(0)
+                    avg_fps = sum(fps_history) / len(fps_history)
+                    
+                    frame_count += 1
+                    
+                    if headless:
+                        # Print results to console
+                        if frame_count % 10 == 0:  # Every 10 frames
+                            kp_dict = detector.get_keypoints_pixels(
+                                keypoints, actual_height, actual_width, threshold
+                            )
+                            detected = len(kp_dict)
+                            print(f"Frame {frame_count}: {avg_fps:.1f} FPS, "
+                                  f"inference {inference_time:.1f}ms, "
+                                  f"{detected}/17 keypoints detected")
+                    else:
+                        # Add FPS overlay
+                        if show_fps:
+                            info_text = f"FPS: {avg_fps:.1f} | Inference: {inference_time:.1f}ms"
+                            cv2.putText(frame, info_text, (10, 25), 
+                                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                        
+                        # Show frame
+                        cv2.imshow('MoveNet Pose Estimation', frame)
+                        
+                        # Handle key presses
+                        key = cv2.waitKey(1) & 0xFF
+                        if key == ord('q'):
+                            break
+                        elif key == ord('s'):
+                            filename = f"pose_screenshot_{frame_count}.jpg"
+                            cv2.imwrite(filename, frame)
+                            print(f"Saved: {filename}")
+                    
+            except socket.timeout:
+                continue
+            except Exception as e:
+                # Ignore decode errors (waiting for keyframe)
+                if frame_count == 0:
+                    continue
+                else:
+                    raise
     
     except KeyboardInterrupt:
         print("\nInterrupted by user")
@@ -135,9 +187,12 @@ def run_camera_demo(
     finally:
         # Cleanup
         print("\nStopping camera stream...")
-        client.stop()
-        time.sleep(0.2)
-        client.disconnect()
+        try:
+            stop_stream(sock)
+            sock.send(b"DISCONNECT\n")
+        except:
+            pass
+        sock.close()
         
         if not headless:
             cv2.destroyAllWindows()

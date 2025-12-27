@@ -15,25 +15,108 @@
 #define CMD_BUFFER_SIZE 256
 #define BUFFER_SIZE 65536
 
+// Fixed configuration for simplicity and reliability
+#define FRAME_WIDTH 640
+#define FRAME_HEIGHT 480
+#define FRAME_FPS 15
+#define GOP_SIZE 15
+
 volatile sig_atomic_t running = 1;
 volatile pid_t camera_pid = -1;
-
-struct CameraConfig {
-    int width = 640;
-    int height = 480;
-    int fps = 30;
-    int gop_size = 30;  // I-frame every N frames
-};
+int camera_pipe = -1;
 
 void signal_handler(int signum) {
     std::cout << "\nReceived signal " << signum << ", shutting down..." << std::endl;
     running = 0;
+}
+
+void cleanup_camera() {
     if (camera_pid > 0) {
-        std::cout << "Killing camera process " << camera_pid << std::endl;
+        std::cout << "Stopping camera process " << camera_pid << std::endl;
         kill(camera_pid, SIGTERM);
-        usleep(100000);  // Wait 100ms
-        kill(camera_pid, SIGKILL);  // Force kill if still alive
+        usleep(200000);  // Wait 200ms
+        kill(camera_pid, SIGKILL);  // Force kill
+        waitpid(camera_pid, NULL, WNOHANG);
+        camera_pid = -1;
     }
+    if (camera_pipe >= 0) {
+        close(camera_pipe);
+        camera_pipe = -1;
+    }
+}
+
+bool start_camera() {
+    // Create pipe for camera output
+    int pipefd[2];
+    if (pipe(pipefd) == -1) {
+        perror("pipe failed");
+        return false;
+    }
+
+    // Fork and exec rpicam-vid
+    pid_t pid = fork();
+    if (pid == -1) {
+        perror("fork failed");
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return false;
+    }
+
+    if (pid == 0) {
+        // Child process - exec rpicam-vid
+        close(pipefd[0]);  // Close read end
+        
+        // Redirect stdout to pipe
+        dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[1]);
+        
+        // Execute rpicam-vid with fixed H.264 encoding
+        execlp("rpicam-vid", "rpicam-vid",
+               "-t", "0",                    // Run indefinitely
+               "-n",                         // No preview
+               "--codec", "libav",           // Use libav codec
+               "--libav-format", "h264",     // H.264 format
+               "--width", "640",
+               "--height", "480",
+               "--framerate", "15",
+               "--intra", "15",              // GOP size (I-frame every 1 second at 15fps)
+               "-o", "-",                    // Output to stdout
+               NULL);
+        
+        // If exec fails
+        perror("execlp rpicam-vid failed");
+        exit(1);
+    }
+
+    // Parent process
+    close(pipefd[1]);  // Close write end
+    camera_pipe = pipefd[0];
+    
+    // Set non-blocking mode for reading
+    int flags = fcntl(camera_pipe, F_GETFL, 0);
+    fcntl(camera_pipe, F_SETFL, flags | O_NONBLOCK);
+    
+    camera_pid = pid;
+    
+    // Give the process a moment to start and verify it didn't immediately fail
+    usleep(500000);  // 500ms
+    int status;
+    pid_t result = waitpid(pid, &status, WNOHANG);
+    if (result != 0) {
+        // Process already exited
+        std::cerr << "rpicam-vid failed to start. Check if:" << std::endl;
+        std::cerr << "  1. Camera is connected and enabled" << std::endl;
+        std::cerr << "  2. rpicam-vid is installed: which rpicam-vid" << std::endl;
+        std::cerr << "  3. No other process is using the camera" << std::endl;
+        close(camera_pipe);
+        camera_pipe = -1;
+        camera_pid = -1;
+        return false;
+    }
+    
+    std::cout << "Camera started: " << FRAME_WIDTH << "x" << FRAME_HEIGHT 
+              << " @ " << FRAME_FPS << " fps (PID: " << camera_pid << ")" << std::endl;
+    return true;
 }
 
 int setup_server_socket(int port) {
@@ -76,244 +159,12 @@ int setup_server_socket(int port) {
     return server_fd;
 }
 
-bool parse_config_command(const char* cmd, CameraConfig& config) {
-    // Parse CONFIG fps=30 width=640 height=480
-    char* cmd_copy = strdup(cmd);
-    char* token = strtok(cmd_copy, " ");
-    
-    if (token && strcmp(token, "CONFIG") == 0) {
-        while ((token = strtok(NULL, " "))) {
-            char key[32], value[32];
-            if (sscanf(token, "%[^=]=%s", key, value) == 2) {
-                if (strcmp(key, "fps") == 0) {
-                    config.fps = atoi(value);
-                } else if (strcmp(key, "width") == 0) {
-                    config.width = atoi(value);
-                } else if (strcmp(key, "height") == 0) {
-                    config.height = atoi(value);
-                } else if (strcmp(key, "gop") == 0) {
-                    config.gop_size = atoi(value);
-                }
-            }
-        }
-        free(cmd_copy);
-        return true;
-    }
-    free(cmd_copy);
-    return false;
-}
-
-class CameraStreamer {
-private:
-    CameraConfig config;
+void handle_client(int client_socket) {
+    char cmd_buffer[CMD_BUFFER_SIZE];
+    uint8_t data_buffer[BUFFER_SIZE];
     bool streaming = false;
-    int camera_pipe = -1;
-    pid_t pid = -1;
     uint64_t bytes_sent = 0;
     uint64_t bytes_dropped = 0;
-
-public:
-    CameraStreamer(const CameraConfig& cfg) : config(cfg) {}
-
-    ~CameraStreamer() {
-        stopStreaming();
-    }
-
-    bool startStreaming() {
-        if (streaming) {
-            std::cerr << "Already streaming" << std::endl;
-            return false;
-        }
-
-        // Create pipe for camera output
-        int pipefd[2];
-        if (pipe(pipefd) == -1) {
-            perror("pipe failed");
-            return false;
-        }
-
-        // Fork and exec rpicam-vid
-        pid = fork();
-        if (pid == -1) {
-            perror("fork failed");
-            close(pipefd[0]);
-            close(pipefd[1]);
-            return false;
-        }
-
-        if (pid == 0) {
-            // Child process - exec rpicam-vid
-            close(pipefd[0]);  // Close read end
-            
-            // Redirect stdout to pipe
-            dup2(pipefd[1], STDOUT_FILENO);
-            close(pipefd[1]);
-            
-            // Build command arguments
-            char width_str[32], height_str[32], fps_str[32], gop_str[32];
-            snprintf(width_str, sizeof(width_str), "%d", config.width);
-            snprintf(height_str, sizeof(height_str), "%d", config.height);
-            snprintf(fps_str, sizeof(fps_str), "%d", config.fps);
-            snprintf(gop_str, sizeof(gop_str), "%d", config.gop_size);
-            
-            // Execute rpicam-vid with H.264 encoding
-            execlp("rpicam-vid", "rpicam-vid",
-                   "-t", "0",                    // Run indefinitely
-                   "-n",                         // No preview
-                   "--codec", "libav",           // Use libav codec
-                   "--libav-format", "h264",     // H.264 format
-                   "--width", width_str,
-                   "--height", height_str,
-                   "--framerate", fps_str,
-                   "--intra", gop_str,           // GOP size (I-frame interval)
-                   "-o", "-",                    // Output to stdout
-                   NULL);
-            
-            // If exec fails
-            perror("execlp rpicam-vid failed");
-            exit(1);
-        }
-
-        // Parent process
-        close(pipefd[1]);  // Close write end
-        camera_pipe = pipefd[0];
-        
-        // Set non-blocking mode for reading
-        int flags = fcntl(camera_pipe, F_GETFL, 0);
-        fcntl(camera_pipe, F_SETFL, flags | O_NONBLOCK);
-        
-        camera_pid = pid;
-        streaming = true;
-        bytes_sent = 0;
-        bytes_dropped = 0;
-        
-        // Give the process a moment to start and verify it didn't immediately fail
-        usleep(100000);  // 100ms
-        int status;
-        pid_t result = waitpid(pid, &status, WNOHANG);
-        if (result != 0) {
-            // Process already exited
-            std::cerr << "rpicam-vid failed to start. Check if:" << std::endl;
-            std::cerr << "  1. Camera is connected and enabled" << std::endl;
-            std::cerr << "  2. rpicam-vid is installed: which rpicam-vid" << std::endl;
-            std::cerr << "  3. Try manually: rpicam-vid -t 5000 -o test.h264" << std::endl;
-            close(camera_pipe);
-            camera_pipe = -1;
-            streaming = false;
-            camera_pid = -1;
-            return false;
-        }
-        
-        std::cout << "Camera streaming started: " << config.width << "x" 
-                  << config.height << " @ " << config.fps << " fps" << std::endl;
-        return true;
-    }
-
-    void stopStreaming() {
-        if (!streaming) return;
-
-        streaming = false;
-        
-        // Kill camera process
-        if (pid > 0) {
-            std::cout << "Stopping camera process " << pid << std::endl;
-            kill(pid, SIGTERM);
-            
-            // Wait for process to exit with timeout
-            int status;
-            pid_t result = waitpid(pid, &status, WNOHANG);
-            if (result == 0) {
-                // Process still running after SIGTERM, wait a bit
-                usleep(200000);  // 200ms
-                result = waitpid(pid, &status, WNOHANG);
-                if (result == 0) {
-                    // Still running, force kill
-                    std::cout << "Force killing camera process" << std::endl;
-                    kill(pid, SIGKILL);
-                    waitpid(pid, &status, 0);
-                }
-            }
-            pid = -1;
-            camera_pid = -1;
-        }
-        
-        // Close pipe
-        if (camera_pipe >= 0) {
-            close(camera_pipe);
-            camera_pipe = -1;
-        }
-
-        std::cout << "Streaming stopped. Sent: " << bytes_sent 
-                  << " bytes, dropped: " << bytes_dropped << " bytes" << std::endl;
-    }
-
-    ssize_t readAndSend(int client_socket) {
-        if (!streaming || camera_pipe < 0) {
-            return 0;
-        }
-
-        uint8_t buffer[BUFFER_SIZE];
-        ssize_t bytes_read = read(camera_pipe, buffer, sizeof(buffer));
-        
-        if (bytes_read < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                // No data available yet
-                return 0;
-            }
-            perror("read from camera pipe failed");
-            return -1;
-        }
-        
-        if (bytes_read == 0) {
-            // Camera process ended
-            std::cerr << "Camera process ended unexpectedly" << std::endl;
-            return -1;
-        }
-
-        // Send to client with non-blocking mode
-        ssize_t total_sent = 0;
-        while (total_sent < bytes_read && streaming) {
-            int flags = (total_sent == 0) ? (MSG_NOSIGNAL | MSG_DONTWAIT) : MSG_NOSIGNAL;
-            ssize_t sent = send(client_socket, buffer + total_sent, 
-                               bytes_read - total_sent, flags);
-            
-            if (sent < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    // Client too slow, drop remaining data
-                    bytes_dropped += (bytes_read - total_sent);
-                    if (bytes_dropped % 100000 == 0) {
-                        std::cout << "Dropped " << bytes_dropped << " bytes total" << std::endl;
-                    }
-                    return total_sent;
-                } else if (errno == EPIPE || errno == ECONNRESET) {
-                    // Client disconnected
-                    return -1;
-                } else {
-                    perror("send error");
-                    return -1;
-                }
-            }
-            
-            total_sent += sent;
-        }
-        
-        bytes_sent += total_sent;
-        return total_sent;
-    }
-
-    bool isStreaming() const { return streaming; }
-    int getCameraPipe() const { return camera_pipe; }
-    
-    void updateConfig(const CameraConfig& cfg) {
-        if (!streaming) {
-            config = cfg;
-        }
-    }
-};
-
-void handle_client(int client_socket, CameraStreamer& streamer) {
-    char cmd_buffer[CMD_BUFFER_SIZE];
-    CameraConfig config;
     
     // Set TCP_NODELAY for low latency
     int flag = 1;
@@ -332,16 +183,16 @@ void handle_client(int client_socket, CameraStreamer& streamer) {
         int max_fd = client_socket;
         
         // Also monitor camera pipe if streaming
-        if (streamer.isStreaming() && streamer.getCameraPipe() >= 0) {
-            FD_SET(streamer.getCameraPipe(), &readfds);
-            if (streamer.getCameraPipe() > max_fd) {
-                max_fd = streamer.getCameraPipe();
+        if (streaming && camera_pipe >= 0) {
+            FD_SET(camera_pipe, &readfds);
+            if (camera_pipe > max_fd) {
+                max_fd = camera_pipe;
             }
         }
         
         // Short timeout
         tv.tv_sec = 0;
-        tv.tv_usec = streamer.isStreaming() ? 10000 : 100000;
+        tv.tv_usec = streaming ? 10000 : 100000;  // 10ms when streaming, 100ms when idle
 
         int activity = select(max_fd + 1, &readfds, NULL, NULL, &tv);
         
@@ -369,29 +220,17 @@ void handle_client(int client_socket, CameraStreamer& streamer) {
 
             // Parse commands
             if (strcmp(cmd_buffer, "START") == 0) {
-                if (streamer.startStreaming()) {
-                    std::cout << "Started streaming" << std::endl;
-                } else {
-                    const char* response = "ERROR: Failed to start streaming\n";
-                    send(client_socket, response, strlen(response), 0);
-                }
+                streaming = true;
+                bytes_sent = 0;
+                bytes_dropped = 0;
+                std::cout << "Started streaming to client" << std::endl;
             }
             else if (strcmp(cmd_buffer, "STOP") == 0) {
-                streamer.stopStreaming();
+                streaming = false;
                 const char* response = "OK\n";
                 send(client_socket, response, strlen(response), 0);
-                std::cout << "Stopped streaming" << std::endl;
-            }
-            else if (strncmp(cmd_buffer, "CONFIG", 6) == 0) {
-                if (parse_config_command(cmd_buffer, config)) {
-                    streamer.updateConfig(config);
-                    const char* response = "OK\n";
-                    send(client_socket, response, strlen(response), 0);
-                    std::cout << "Config updated" << std::endl;
-                } else {
-                    const char* response = "ERROR: Invalid CONFIG command\n";
-                    send(client_socket, response, strlen(response), 0);
-                }
+                std::cout << "Stopped streaming. Sent: " << bytes_sent 
+                          << " bytes, dropped: " << bytes_dropped << " bytes" << std::endl;
             }
             else if (strcmp(cmd_buffer, "DISCONNECT") == 0) {
                 std::cout << "Client requested disconnect" << std::endl;
@@ -399,24 +238,61 @@ void handle_client(int client_socket, CameraStreamer& streamer) {
             }
             else if (valread > 0) {
                 std::cout << "Unknown command: " << cmd_buffer << std::endl;
-                const char* response = "ERROR: Unknown command\n";
+                const char* response = "ERROR: Unknown command. Use START, STOP, or DISCONNECT\n";
                 send(client_socket, response, strlen(response), 0);
             }
         }
 
-        // Read from camera and send to client if streaming
-        if (activity > 0 && streamer.isStreaming() && streamer.getCameraPipe() >= 0) {
-            if (FD_ISSET(streamer.getCameraPipe(), &readfds)) {
-                ssize_t result = streamer.readAndSend(client_socket);
-                if (result < 0) {
-                    std::cerr << "Error streaming data" << std::endl;
-                    break;
+        // Read from camera and either send to client or discard
+        if (camera_pipe >= 0) {
+            ssize_t bytes_read = read(camera_pipe, data_buffer, sizeof(data_buffer));
+            
+            if (bytes_read > 0) {
+                if (streaming) {
+                    // Send to client with non-blocking mode
+                    ssize_t total_sent = 0;
+                    while (total_sent < bytes_read) {
+                        int flags = (total_sent == 0) ? (MSG_NOSIGNAL | MSG_DONTWAIT) : MSG_NOSIGNAL;
+                        ssize_t sent = send(client_socket, data_buffer + total_sent, 
+                                           bytes_read - total_sent, flags);
+                        
+                        if (sent < 0) {
+                            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                                // Client too slow, drop remaining data
+                                bytes_dropped += (bytes_read - total_sent);
+                                break;
+                            } else if (errno == EPIPE || errno == ECONNRESET) {
+                                // Client disconnected
+                                std::cout << "Client disconnected during send" << std::endl;
+                                goto client_done;
+                            } else {
+                                perror("send error");
+                                goto client_done;
+                            }
+                        }
+                        
+                        total_sent += sent;
+                    }
+                    
+                    bytes_sent += total_sent;
                 }
+                // If not streaming, data is silently discarded (camera keeps running)
+            }
+            else if (bytes_read == 0) {
+                // Camera process ended unexpectedly
+                std::cerr << "Camera process ended unexpectedly!" << std::endl;
+                break;
+            }
+            else if (bytes_read < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                perror("read from camera pipe failed");
+                break;
             }
         }
     }
 
-    streamer.stopStreaming();
+client_done:
+    std::cout << "Client session ended. Total sent: " << bytes_sent 
+              << " bytes, dropped: " << bytes_dropped << " bytes" << std::endl;
     close(client_socket);
 }
 
@@ -437,20 +313,27 @@ int main(int argc, char* argv[]) {
     signal(SIGTERM, signal_handler);
     signal(SIGCHLD, SIG_IGN);  // Prevent zombie processes
 
-    // Check if rpicam-vid is available (warning only)
+    // Check if rpicam-vid is available
     if (system("which rpicam-vid > /dev/null 2>&1") != 0) {
         std::cerr << "Warning: rpicam-vid not found in PATH" << std::endl;
-        std::cerr << "If streaming fails, install with: sudo apt install libcamera-apps" << std::endl;
-    } else {
-        std::cout << "Camera initialized (using rpicam-vid)" << std::endl;
+        std::cerr << "Install with: sudo apt install libcamera-apps" << std::endl;
     }
 
+    // Start camera ONCE at startup
+    std::cout << "Starting camera..." << std::endl;
+    if (!start_camera()) {
+        std::cerr << "Failed to start camera. Exiting." << std::endl;
+        return 1;
+    }
+    
     int server_fd = setup_server_socket(port);
     if (server_fd < 0) {
+        cleanup_camera();
         return 1;
     }
 
-    std::cout << "Waiting for client connection..." << std::endl;
+    std::cout << "Camera is running. Waiting for client connections..." << std::endl;
+    std::cout << "Camera will continue running until server shutdown." << std::endl;
 
     while (running) {
         struct sockaddr_in client_addr;
@@ -471,7 +354,15 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        if (activity > 0) {
+        // Drain camera data while waiting for clients (to prevent pipe buffer overflow)
+        if (camera_pipe >= 0) {
+            uint8_t drain_buffer[BUFFER_SIZE];
+            while (read(camera_pipe, drain_buffer, sizeof(drain_buffer)) > 0) {
+                // Silently discard
+            }
+        }
+
+        if (activity > 0 && FD_ISSET(server_fd, &readfds)) {
             int client_socket = accept(server_fd, (struct sockaddr *)&client_addr, &client_len);
             if (client_socket < 0) {
                 if (errno != EINTR) {
@@ -484,15 +375,15 @@ int main(int argc, char* argv[]) {
                      << inet_ntoa(client_addr.sin_addr) << ":" 
                      << ntohs(client_addr.sin_port) << std::endl;
 
-            CameraConfig config;
-            CameraStreamer streamer(config);
-            handle_client(client_socket, streamer);
+            handle_client(client_socket);
             
-            std::cout << "Client disconnected. Waiting for new connection..." << std::endl;
+            std::cout << "Waiting for new connection..." << std::endl;
         }
     }
 
+    // Cleanup
     close(server_fd);
-    std::cout << "Server shutdown" << std::endl;
+    cleanup_camera();
+    std::cout << "Server shutdown complete" << std::endl;
     return 0;
 }

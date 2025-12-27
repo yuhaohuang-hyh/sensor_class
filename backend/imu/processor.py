@@ -1,9 +1,16 @@
 """Decorator-based processor framework for signal processing."""
 
+import sys
 import os
 import importlib.util
+from pathlib import Path
 from typing import Dict, Any, List, Callable, Optional
 from collections import deque
+
+# Add backend directory to path for proper imports
+backend_dir = Path(__file__).parent.parent
+if str(backend_dir) not in sys.path:
+    sys.path.insert(0, str(backend_dir))
 
 
 # Global registry of processors
@@ -104,12 +111,6 @@ def discover_processors(processors_dir: str = None):
     if not os.path.exists(processors_dir):
         print(f"Processors directory not found: {processors_dir}")
         return
-    
-    # Add parent directory to Python path for imports
-    import sys
-    parent_dir = os.path.dirname(os.path.abspath(__file__))
-    if parent_dir not in sys.path:
-        sys.path.insert(0, parent_dir)
     
     # Get all .py files in processors directory
     for filename in os.listdir(processors_dir):

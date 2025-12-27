@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Live camera pose estimation demo for Raspberry Pi Zero 2W
+Connects to camera service and runs pose estimation on received frames
 Optimized for low memory and CPU usage
 """
 
@@ -8,28 +9,30 @@ import cv2
 import numpy as np
 import time
 import argparse
+import sys
+import os
 from movenet_pose import MoveNetPose, draw_keypoints, draw_skeleton
+
+# Add parent directories to path to import camera client
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'backend'))
+from camera.client import CameraClient
 
 
 def run_camera_demo(
     model_path: str = "movenet_lightning_int8.tflite",
-    camera_id: int = 0,
-    width: int = 320,
-    height: int = 240,
-    fps_target: int = 15,
+    camera_ip: str = "localhost",
+    camera_port: int = 8554,
     show_fps: bool = True,
     headless: bool = False,
     threshold: float = 0.3
 ):
     """
-    Run live pose estimation from camera
+    Run live pose estimation from camera service
     
     Args:
         model_path: Path to TFLite model
-        camera_id: Camera device ID (0 for /dev/video0)
-        width: Capture width (lower = faster)
-        height: Capture height
-        fps_target: Target FPS for capture
+        camera_ip: IP address of camera server
+        camera_port: Port of camera server
         show_fps: Display FPS counter
         headless: Run without display (just print results)
         threshold: Keypoint confidence threshold
@@ -38,31 +41,25 @@ def run_camera_demo(
     print("Initializing MoveNet...")
     detector = MoveNetPose(model_path, num_threads=4)
     
-    print(f"Opening camera {camera_id}...")
-    cap = cv2.VideoCapture(camera_id)
+    print(f"Connecting to camera service at {camera_ip}:{camera_port}...")
+    client = CameraClient(buffer_size=5)  # Small buffer for low latency
     
-    if not cap.isOpened():
-        # Try with different backend for Pi camera
-        print("Trying with V4L2 backend...")
-        cap = cv2.VideoCapture(camera_id, cv2.CAP_V4L2)
-    
-    if not cap.isOpened():
-        print("Error: Could not open camera")
+    if not client.connect(camera_ip, camera_port):
+        print("Error: Could not connect to camera service")
         print("\nTroubleshooting:")
-        print("  1. Check if camera is connected: ls /dev/video*")
-        print("  2. For Pi Camera, ensure it's enabled in raspi-config")
-        print("  3. Try: libcamera-hello --list-cameras")
+        print("  1. Check if camera service is running: systemctl status camera_server")
+        print("  2. Check IP address and port")
+        print("  3. Try: ping", camera_ip)
         return
     
-    # Set camera properties for Pi Zero 2W performance
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    cap.set(cv2.CAP_PROP_FPS, fps_target)
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # Minimize latency
+    print("Starting camera stream...")
+    if not client.start():
+        print("Error: Could not start camera stream")
+        client.disconnect()
+        return
     
-    # Verify settings
-    actual_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    actual_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    # Get camera resolution from client
+    actual_width, actual_height = client.get_resolution()
     print(f"Camera resolution: {actual_width}x{actual_height}")
     
     # FPS tracking
@@ -75,10 +72,11 @@ def run_camera_demo(
     
     try:
         while True:
-            ret, frame = cap.read()
-            if not ret:
-                print("Failed to grab frame")
-                break
+            # Get frame from camera service (wait up to 1 second)
+            frame = client.get_frame(timeout=1.0)
+            if frame is None:
+                print("No frame received (timeout)")
+                continue
             
             frame_start = time.perf_counter()
             
@@ -136,19 +134,24 @@ def run_camera_demo(
     
     finally:
         # Cleanup
-        cap.release()
+        print("\nStopping camera stream...")
+        client.stop()
+        time.sleep(0.2)
+        client.disconnect()
+        
         if not headless:
             cv2.destroyAllWindows()
         
         # Print stats
         elapsed = time.time() - start_time
         print(f"\nProcessed {frame_count} frames in {elapsed:.1f}s")
-        print(f"Average FPS: {frame_count / elapsed:.1f}")
+        if elapsed > 0:
+            print(f"Average FPS: {frame_count / elapsed:.1f}")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="MoveNet pose estimation camera demo for Pi Zero 2W"
+        description="MoveNet pose estimation demo using camera service for Pi Zero 2W"
     )
     parser.add_argument(
         "--model", 
@@ -156,28 +159,15 @@ def main():
         help="Path to TFLite model"
     )
     parser.add_argument(
-        "--camera", 
-        type=int, 
-        default=0,
-        help="Camera device ID"
+        "--ip", 
+        default="localhost",
+        help="Camera server IP address (default: localhost)"
     )
     parser.add_argument(
-        "--width", 
+        "--port", 
         type=int, 
-        default=320,
-        help="Capture width (default: 320)"
-    )
-    parser.add_argument(
-        "--height", 
-        type=int, 
-        default=240,
-        help="Capture height (default: 240)"
-    )
-    parser.add_argument(
-        "--fps", 
-        type=int, 
-        default=15,
-        help="Target FPS (default: 15)"
+        default=8554,
+        help="Camera server port (default: 8554)"
     )
     parser.add_argument(
         "--threshold", 
@@ -200,10 +190,8 @@ def main():
     
     run_camera_demo(
         model_path=args.model,
-        camera_id=args.camera,
-        width=args.width,
-        height=args.height,
-        fps_target=args.fps,
+        camera_ip=args.ip,
+        camera_port=args.port,
         show_fps=not args.no_fps,
         headless=args.headless,
         threshold=args.threshold

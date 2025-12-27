@@ -338,13 +338,6 @@ def run_whisplay_pose_demo(
     camera_port = 8554
     
     print("Initializing WhisPlay board...")
-    # Clean up GPIO from any previous run
-    try:
-        import RPi.GPIO as GPIO
-        GPIO.cleanup()
-    except:
-        pass
-    
     board = WhisPlayBoard()
     board.set_backlight(80)
     board.set_rgb(0, 255, 0)  # Start with green (skeleton mode)

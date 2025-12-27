@@ -12,6 +12,12 @@ RestartSec=5
 StandardOutput=journal
 StandardError=journal
 
+# Timeout and kill settings
+TimeoutStopSec=10
+KillMode=mixed
+KillSignal=SIGTERM
+SendSIGKILL=yes
+
 # Security settings
 NoNewPrivileges=true
 PrivateTmp=true

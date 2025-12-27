@@ -11,10 +11,7 @@ from typing import Dict, Any, List
 try:
     register_processor  # Check if already injected
 except NameError:
-    try:
-        from processor import register_processor
-    except ImportError:
-        from ..processor import register_processor
+    from imu.processor import register_processor
 
 
 @register_processor(

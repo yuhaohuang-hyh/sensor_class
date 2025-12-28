@@ -36,7 +36,6 @@ class PoseServer:
     
     def _connect_camera(self):
         """Connect to local camera server"""
-        print(f"Connecting to camera server at localhost:{self.camera_port}...")
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(5.0)
         sock.connect(("localhost", self.camera_port))
@@ -46,7 +45,7 @@ class PoseServer:
         if response != "OK":
             raise Exception(f"Unexpected camera response: {response}")
         
-        print("Connected to camera!")
+        print(f"✓ Camera handshake OK")
         return sock
     
     def _disconnect_camera(self, camera_sock, streaming):
@@ -73,9 +72,14 @@ class PoseServer:
         
         streaming = False
         frame_count = 0
+        pose_count = 0
         camera_sock = None
         decoder = None
         client_sock.settimeout(0.1)
+        
+        # Heartbeat tracking
+        last_heartbeat = time.time()
+        bytes_received = 0
         
         try:
             while self.running:
@@ -88,22 +92,28 @@ class PoseServer:
                     if cmd == "START":
                         if not camera_sock:
                             # Connect to camera if not already connected
+                            print("Connecting to camera server...")
                             try:
                                 camera_sock = self._connect_camera()
                                 camera_sock.settimeout(0.1)
                                 decoder = av.codec.CodecContext.create('h264', 'r')
+                                print("✓ Camera connected, H.264 decoder initialized")
                             except Exception as e:
                                 error_msg = f"ERROR: Failed to connect to camera: {e}\n"
                                 client_sock.send(error_msg.encode())
-                                print(f"Failed to connect to camera: {e}")
+                                print(f"✗ Failed to connect to camera: {e}")
                                 continue
                         
                         if not streaming:
                             # Start streaming from camera
+                            print("Sending START command to camera...")
                             camera_sock.send(b"START\n")
                             streaming = True
                             frame_count = 0
-                            print("Started streaming pose data")
+                            pose_count = 0
+                            bytes_received = 0
+                            last_heartbeat = time.time()
+                            print("✓ Started streaming pose data, waiting for frames...")
                     
                     elif cmd == "STOP":
                         if streaming:
@@ -129,50 +139,86 @@ class PoseServer:
                     try:
                         data = camera_sock.recv(65536)
                         if not data:
-                            print("Camera connection closed")
+                            print("✗ Camera connection closed")
                             streaming = False
                             camera_sock = None
                             break
+                        
+                        bytes_received += len(data)
                         
                         # Decode H.264
                         packet = av.Packet(data)
                         frames = decoder.decode(packet)
                         
                         for av_frame in frames:
+                            # First frame decoded
+                            if frame_count == 0:
+                                print(f"✓ First frame decoded! ({bytes_received} bytes received)")
+                            
                             # Convert to RGB numpy array
                             frame = av_frame.to_ndarray(format='rgb24')
                             
                             # Run pose detection
-                            keypoints, _ = self.detector.detect(frame)
+                            keypoints, inference_time = self.detector.detect(frame)
                             
                             # Convert to JSON and send
                             pose_data = self._format_pose_data(keypoints)
+                            num_keypoints = len(pose_data['kp'])
+                            
                             try:
                                 client_sock.send((json.dumps(pose_data) + "\n").encode())
+                                pose_count += 1
+                                
+                                # First pose sent
+                                if pose_count == 1:
+                                    print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms)")
                             except (BrokenPipeError, ConnectionResetError):
-                                print("Client disconnected during send")
+                                print("✗ Client disconnected during send")
                                 streaming = False
                                 break
                             
                             frame_count += 1
+                            
+                            # Heartbeat log every 5 seconds
+                            current_time = time.time()
+                            if current_time - last_heartbeat >= 5.0:
+                                elapsed = current_time - last_heartbeat
+                                fps = frame_count / elapsed if elapsed > 0 else 0
+                                print(f"[Heartbeat] {frame_count} frames, {pose_count} poses sent, "
+                                      f"{fps:.1f} fps, {num_keypoints} keypoints")
+                                frame_count = 0
+                                pose_count = 0
+                                last_heartbeat = current_time
                     
                     except socket.timeout:
+                        # Check if we're stuck waiting for data
+                        current_time = time.time()
+                        if current_time - last_heartbeat >= 5.0:
+                            if frame_count == 0:
+                                print("[Heartbeat] Waiting for camera frames... (no data received)")
+                            last_heartbeat = current_time
                         pass
                     except Exception as e:
                         if frame_count == 0:  # Waiting for keyframe
+                            # Log occasionally if stuck
+                            current_time = time.time()
+                            if current_time - last_heartbeat >= 5.0:
+                                print(f"[Heartbeat] Waiting for keyframe... ({bytes_received} bytes received)")
+                                last_heartbeat = current_time
                             pass
                         else:
                             raise
         
         except Exception as e:
-            print(f"Client error: {e}")
+            print(f"✗ Client error: {e}")
         finally:
             # Disconnect from camera if still connected
             if camera_sock:
                 self._disconnect_camera(camera_sock, streaming)
             
             client_sock.close()
-            print(f"Client {client_addr[0]}:{client_addr[1]} disconnected")
+            print(f"Client {client_addr[0]}:{client_addr[1]} disconnected "
+                  f"(processed {frame_count} frames, sent {pose_count} poses)")
     
     def _format_pose_data(self, keypoints):
         """Format keypoints as compact JSON"""

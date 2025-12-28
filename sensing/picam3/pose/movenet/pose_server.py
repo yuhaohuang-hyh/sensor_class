@@ -100,6 +100,8 @@ class PoseServer:
         
         # Heartbeat tracking
         last_heartbeat = time.time()
+        heartbeat_frame_count = 0
+        heartbeat_pose_count = 0
         bytes_received = 0
         
         try:
@@ -132,6 +134,8 @@ class PoseServer:
                             streaming = True
                             frame_count = 0
                             pose_count = 0
+                            heartbeat_frame_count = 0
+                            heartbeat_pose_count = 0
                             bytes_received = 0
                             last_heartbeat = time.time()
                             print("✓ Started streaming pose data, waiting for frames...")
@@ -215,21 +219,26 @@ class PoseServer:
                                     print(f"⚠ Warning: Partial send - sent {bytes_sent}/{len(json_bytes)} bytes")
                                 
                                 pose_count += 1
+                                heartbeat_pose_count += 1
                                 
                                 # First pose sent
                                 if pose_count == 1:
                                     print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms, {bytes_sent} bytes)")
                                 
                                 frame_count += 1
+                                heartbeat_frame_count += 1
                                 
                                 # Heartbeat log every 5 seconds
                                 current_time = time.time()
                                 if current_time - last_heartbeat >= 5.0:
                                     elapsed = current_time - last_heartbeat
-                                    fps = frame_count / elapsed if elapsed > 0 else 0
-                                    print(f"[Heartbeat] {frame_count} frames, {pose_count} poses sent, "
-                                          f"{fps:.1f} fps, {num_keypoints} keypoints")
-                                    # Don't reset counters - keep them cumulative
+                                    fps = heartbeat_frame_count / elapsed if elapsed > 0 else 0
+                                    print(f"[Heartbeat] {heartbeat_frame_count} frames in last {elapsed:.1f}s, "
+                                          f"{fps:.1f} fps, total: {frame_count} frames, {pose_count} poses, "
+                                          f"last: {num_keypoints} keypoints")
+                                    # Reset interval counters
+                                    heartbeat_frame_count = 0
+                                    heartbeat_pose_count = 0
                                     last_heartbeat = current_time
                             
                             except (BrokenPipeError, ConnectionResetError):

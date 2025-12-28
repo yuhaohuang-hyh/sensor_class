@@ -190,15 +190,24 @@ class PoseClient:
     def _receive_loop(self):
         """Background thread that receives and parses pose data."""
         buffer = ""
+        bytes_received = 0
+        samples_parsed = 0
         
         if self.socket:
             self.socket.settimeout(0.1)  # Non-blocking with short timeout
+        
+        print("[Client] Receiver thread started")
         
         while not self._stop_event.is_set() and self.streaming:
             try:
                 data = self.socket.recv(4096).decode()
                 if not data:
+                    print("[Client] Connection closed by server")
                     break
+                
+                bytes_received += len(data)
+                if bytes_received < 1000:  # Log first KB
+                    print(f"[Client] Received {len(data)} bytes (total: {bytes_received})")
                     
                 buffer += data
                 
@@ -210,6 +219,10 @@ class PoseClient:
                     if line and line.startswith('{'):
                         try:
                             parsed_data = json.loads(line)
+                            samples_parsed += 1
+                            
+                            if samples_parsed == 1:
+                                print(f"[Client] ✓ First sample parsed!")
                             
                             # Add to queue (non-blocking)
                             try:
@@ -230,14 +243,16 @@ class PoseClient:
                                     print(f"Callback error: {e}")
                                     
                         except json.JSONDecodeError as e:
-                            print(f"JSON parse error: {e}")
+                            print(f"[Client] JSON parse error: {e}, line: {line[:100]}")
                             
             except socket.timeout:
                 continue
             except Exception as e:
                 if self.streaming:
-                    print(f"Receive error: {e}")
+                    print(f"[Client] Receive error: {e}")
                 break
+        
+        print(f"[Client] Receiver thread stopped (received {bytes_received} bytes, parsed {samples_parsed} samples)")
     
     def get_data(self, timeout: Optional[float] = None) -> Optional[Dict[str, Any]]:
         """

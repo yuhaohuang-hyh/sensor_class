@@ -48,6 +48,7 @@ def test_connection(ip: str, port: int = 8766, duration: int = 15):
     
     start_time = time.time()
     sample_count = 0
+    no_data_count = 0
     
     while time.time() - start_time < duration:
         data = client.get_data(timeout=0.1)
@@ -57,10 +58,17 @@ def test_connection(ip: str, port: int = 8766, duration: int = 15):
             keypoints = data.get('kp', [])
             timestamp = data.get('ts', 0)
             
+            if sample_count == 1:
+                print(f"✓ First sample received!")
+            
             if sample_count % 10 == 0:  # Print every 10th sample
                 print(f"Sample {sample_count}: {len(keypoints)} keypoints detected")
                 for kp in keypoints[:3]:  # Show first 3 keypoints
                     print(f"  KP {kp['i']:2d}: x={kp['x']:.3f}, y={kp['y']:.3f}, conf={kp['c']:.2f}")
+        else:
+            no_data_count += 1
+            if no_data_count % 50 == 0:  # Print every 5 seconds
+                print(f"[Debug] Still waiting for data... ({no_data_count} timeouts)")
     
     print("-" * 60)
     print(f"✓ Received {sample_count} samples in {duration} seconds")

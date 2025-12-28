@@ -7,7 +7,7 @@ BindsTo=camera_server.service
 [Service]
 Type=simple
 User=pi
-ExecStart=/home/pi/rpi-zero-setup/sensing/picam3/pose/.venv/bin/python /home/pi/rpi-zero-setup/sensing/picam3/pose/movenet/pose_server.py --model movenet_lightning_int8.tflite --port 8766
+ExecStart=/home/pi/rpi-zero-setup/sensing/picam3/pose/.venv/bin/python /home/pi/rpi-zero-setup/sensing/picam3/pose/movenet/pose_server.py --model /home/pi/rpi-zero-setup/sensing/picam3/pose/movenet/movenet_lightning_int8.tflite --port 8766
 Restart=always
 RestartSec=5
 # Give camera_server extra time to fully initialize

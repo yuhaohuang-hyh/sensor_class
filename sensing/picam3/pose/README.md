@@ -26,7 +26,7 @@ Connect to camera server and display pose estimation with skeleton overlay.
 
 ```bash
 cd movenet/
-python3 camera_demo.py --ip localhost --port 8554
+python3 camera_demo.py --headless
 ```
 
 **Options:**
@@ -44,6 +44,11 @@ python3 camera_demo.py --ip localhost --port 8554
 ### 2. `pose_server.py` - Network Streaming Server
 Runs pose estimation and streams keypoint data over TCP (like IMU server).
 
+- Camera connection established lazily on first START command
+- Pose estimation only runs when actively streaming
+- STOP pauses streaming but keeps camera connected (fast resume)
+- DISCONNECT releases camera (allows other services to use it)
+
 ```bash
 cd movenet/
 python3 pose_server.py --port 8766
@@ -52,10 +57,11 @@ python3 pose_server.py --port 8766
 **Protocol:**
 - Connect to port 8766
 - Receive "OK\n" welcome message
-- Send "START\n" to begin streaming pose data
+- Send "START\n" to connect to camera (first time) and begin pose estimation
 - Receive JSON lines with pose keypoints
-- Send "STOP\n" to pause streaming
-- Send "DISCONNECT\n" to close connection
+- Send "STOP\n" to pause pose estimation (camera stays connected)
+- Send "START\n" again to resume (no reconnection needed)
+- Send "DISCONNECT\n" to release camera and close connection
 
 **JSON Format:**
 ```json
@@ -97,18 +103,12 @@ cd movenet/
 python3 download_model.py
 ```
 
-## Performance Tips
-
-- **Camera Server:** Runs at 640x480 @ 15fps (optimized for pose estimation)
-- **Pose Server:** ~10Hz keypoint updates (adjustable with sleep in code)
-- **CPU Load:** ~40-60% on Pi Zero 2W with both servers running
-- **Threshold:** Increase to 0.4-0.5 to reduce false positives and CPU load
-
 ## Client Example
 
 ```python
 import socket
 import json
+import time
 
 # Connect to pose server
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -118,29 +118,67 @@ print(sock.recv(1024).decode())  # "OK"
 # Start streaming
 sock.send(b"START\n")
 
-# Read pose data
-while True:
+# Read pose data for 10 seconds
+for i in range(100):
     line = sock.recv(4096).decode()
     data = json.loads(line)
-    print(f"Detected {len(data['kp'])} keypoints")
-    for kp in data['kp']:
-        print(f"  Keypoint {kp['i']}: ({kp['x']:.3f}, {kp['y']:.3f}) conf={kp['c']:.2f}")
+    print(f"Frame {i}: Detected {len(data['kp'])} keypoints")
+    time.sleep(0.1)
+
+# Pause streaming (camera stays connected)
+sock.send(b"STOP\n")
+print(sock.recv(1024).decode())  # "OK"
+
+# Do some processing...
+time.sleep(2)
+
+# Resume streaming (no reconnection overhead)
+sock.send(b"START\n")
+
+# Read more data...
+for i in range(50):
+    line = sock.recv(4096).decode()
+    data = json.loads(line)
+    print(f"Resumed frame {i}")
+
+# Done - disconnect and free camera for other services
+sock.send(b"DISCONNECT\n")
+sock.close()
 ```
 
 ## Architecture
 
 ```
-┌─────────────────┐      H.264       ┌──────────────┐
-│ camera_server   │ ──────────────> │ pose_server  │
-│ (port 8554)     │   localhost      │ (port 8766)  │
-└─────────────────┘                  └──────────────┘
-                                            │
-                                            │ JSON/TCP
-                                            ▼
-                                     ┌──────────────┐
-                                     │ Your Client  │
-                                     └──────────────┘
+Client              pose_server (8766)       camera_server (8554)
+  │                        │                          │
+  │──── Connect ──────────>│                          │
+  │<─────── OK ────────────│                          │
+  │                        │                          │
+  │──── START ────────────>│                          │
+  │                        │──── Connect ────────────>│
+  │                        │<────── OK ───────────────│
+  │                        │──── START ───────────────>│
+  │                        │<──── H.264 frames ───────│
+  │                        │ (decode + pose detect)   │
+  │<─── JSON keypoints ────│                          │
+  │<─── JSON keypoints ────│<──── H.264 frames ───────│
+  │                        │                          │
+  │──── STOP ─────────────>│                          │
+  │                        │──── STOP ────────────────>│
+  │<─────── OK ────────────│  (camera still connected)│
+  │                        │                          │
+  │──── START ────────────>│  (fast resume)           │
+  │                        │──── START ───────────────>│
+  │<─── JSON keypoints ────│<──── H.264 frames ───────│
+  │                        │                          │
+  │─── DISCONNECT ────────>│                          │
+  │                        │──── DISCONNECT ──────────>│
+  │                        │  (camera now free)       │
 ```
 
-The pose server connects to the camera server locally, processes frames with MoveNet, and serves pose data to network clients.
+**Features:**
+- Lazy connection: camera connected on first START command
+- STOP pauses streaming but keeps camera connection for fast resume
+- DISCONNECT releases camera for other services to use
+- Minimal resource usage when idle
 

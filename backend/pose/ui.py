@@ -115,6 +115,12 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
     fps_start_time = time.time()
     fps_display = 0.0
     
+    # Pose state
+    last_valid_keypoints = []
+    last_pose_time = time.time()
+    total_frames = 0
+    frames_with_pose = 0
+    
     print("\nVisualization running...")
     print("Press 'q' to quit, 'l' to toggle labels")
     
@@ -123,15 +129,18 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
             # Get pose data (non-blocking)
             pose_data = client.get_data(timeout=0.01)
             
-            # Create blank canvas
-            canvas = np.full((height, width, 3), BG_COLOR, dtype=np.uint8)
+            current_keypoints = []
             
             if pose_data is not None:
                 keypoints = pose_data.get('kp', [])
+                total_frames += 1
                 
-                # Draw pose
+                # Only update if we have valid keypoints
                 if keypoints:
-                    draw_pose(canvas, keypoints, width, height, show_labels)
+                    last_valid_keypoints = keypoints
+                    last_pose_time = time.time()
+                    current_keypoints = keypoints
+                    frames_with_pose += 1
                 
                 # Update FPS
                 fps_counter += 1
@@ -140,6 +149,23 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
                     fps_display = fps_counter / (current_time - fps_start_time)
                     fps_counter = 0
                     fps_start_time = current_time
+            
+            # Calculate time since last valid pose
+            time_since_pose = time.time() - last_pose_time
+            
+            # Create canvas
+            canvas = np.full((height, width, 3), BG_COLOR, dtype=np.uint8)
+            
+            # Draw last valid pose if recent (within 2 seconds)
+            if last_valid_keypoints and time_since_pose < 2.0:
+                draw_pose(canvas, last_valid_keypoints, width, height, show_labels)
+                
+                # Add fade indicator if pose is getting old
+                if time_since_pose > 0.5:
+                    alpha = int((2.0 - time_since_pose) / 1.5 * 255)
+                    overlay = canvas.copy()
+                    cv2.rectangle(overlay, (0, 0), (width, height), BG_COLOR, -1)
+                    cv2.addWeighted(overlay, 1.0 - alpha/255.0, canvas, alpha/255.0, 0, canvas)
             
             # Draw info text
             info_y = 25
@@ -151,10 +177,28 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
                 cv2.putText(canvas, f"FPS: {fps_display:.1f}", (10, info_y),
                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, TEXT_COLOR, 1)
             
-            if pose_data:
-                keypoints = pose_data.get('kp', [])
+            info_y += 30
+            if time_since_pose < 0.5:
+                # Active pose
+                status_color = (0, 255, 0)  # Green
+                status_text = f"Keypoints: {len(last_valid_keypoints)}/17"
+            elif time_since_pose < 2.0:
+                # Recent pose (fading)
+                status_color = (0, 255, 255)  # Yellow
+                status_text = f"Last seen {time_since_pose:.1f}s ago"
+            else:
+                # No pose
+                status_color = (128, 128, 128)  # Gray
+                status_text = "Waiting for pose..."
+            
+            cv2.putText(canvas, status_text, (10, info_y),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, status_color, 1)
+            
+            # Show detection rate
+            if total_frames > 0:
                 info_y += 30
-                cv2.putText(canvas, f"Keypoints: {len(keypoints)}/17", (10, info_y),
+                detection_rate = frames_with_pose / total_frames * 100
+                cv2.putText(canvas, f"Detection: {detection_rate:.1f}%", (10, info_y),
                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, TEXT_COLOR, 1)
             
             # Show canvas
@@ -178,6 +222,7 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
         time.sleep(0.2)
         client.disconnect()
         cv2.destroyAllWindows()
+        print(f"\nStats: {frames_with_pose}/{total_frames} frames had poses ({frames_with_pose/total_frames*100:.1f}%)")
         print("Done!")
 
 

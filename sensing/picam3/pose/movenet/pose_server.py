@@ -199,13 +199,15 @@ class PoseServer:
                             last_heartbeat = current_time
                         pass
                     except Exception as e:
-                        if frame_count == 0:  # Waiting for keyframe
-                            # Log occasionally if stuck
-                            current_time = time.time()
-                            if current_time - last_heartbeat >= 5.0:
-                                print(f"[Heartbeat] Waiting for keyframe... ({bytes_received} bytes received)")
-                                last_heartbeat = current_time
-                            pass
+                        if frame_count == 0:  # Likely pose detection error
+                            # Log the actual error
+                            import traceback
+                            print(f"✗ Error during pose detection: {e}")
+                            print("Full traceback:")
+                            traceback.print_exc()
+                            # Exit streaming on error
+                            streaming = False
+                            break
                         else:
                             raise
         

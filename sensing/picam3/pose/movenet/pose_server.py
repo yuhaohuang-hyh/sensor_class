@@ -146,49 +146,67 @@ class PoseServer:
                         
                         bytes_received += len(data)
                         
-                        # Decode H.264
-                        packet = av.Packet(data)
-                        frames = decoder.decode(packet)
-                        
-                        for av_frame in frames:
-                            # First frame decoded
-                            if frame_count == 0:
-                                print(f"✓ First frame decoded! ({bytes_received} bytes received)")
+                        # Try to decode H.264
+                        try:
+                            packet = av.Packet(data)
+                            frames = decoder.decode(packet)
                             
-                            # Convert to RGB numpy array
-                            frame = av_frame.to_ndarray(format='rgb24')
-                            
-                            # Run pose detection
-                            keypoints, inference_time = self.detector.detect(frame)
-                            
-                            # Convert to JSON and send
-                            pose_data = self._format_pose_data(keypoints)
-                            num_keypoints = len(pose_data['kp'])
-                            
-                            try:
-                                client_sock.send((json.dumps(pose_data) + "\n").encode())
-                                pose_count += 1
+                            for av_frame in frames:
+                                # First frame decoded
+                                if frame_count == 0:
+                                    print(f"✓ First frame decoded! ({bytes_received} bytes received)")
                                 
-                                # First pose sent
-                                if pose_count == 1:
-                                    print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms)")
-                            except (BrokenPipeError, ConnectionResetError):
-                                print("✗ Client disconnected during send")
-                                streaming = False
-                                break
-                            
-                            frame_count += 1
-                            
-                            # Heartbeat log every 5 seconds
-                            current_time = time.time()
-                            if current_time - last_heartbeat >= 5.0:
-                                elapsed = current_time - last_heartbeat
-                                fps = frame_count / elapsed if elapsed > 0 else 0
-                                print(f"[Heartbeat] {frame_count} frames, {pose_count} poses sent, "
-                                      f"{fps:.1f} fps, {num_keypoints} keypoints")
-                                frame_count = 0
-                                pose_count = 0
-                                last_heartbeat = current_time
+                                # Convert to RGB numpy array
+                                frame = av_frame.to_ndarray(format='rgb24')
+                                
+                                # Run pose detection
+                                keypoints, inference_time = self.detector.detect(frame)
+                                
+                                # Convert to JSON and send
+                                pose_data = self._format_pose_data(keypoints)
+                                num_keypoints = len(pose_data['kp'])
+                                
+                                try:
+                                    client_sock.send((json.dumps(pose_data) + "\n").encode())
+                                    pose_count += 1
+                                    
+                                    # First pose sent
+                                    if pose_count == 1:
+                                        print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms)")
+                                except (BrokenPipeError, ConnectionResetError):
+                                    print("✗ Client disconnected during send")
+                                    streaming = False
+                                    break
+                                
+                                frame_count += 1
+                                
+                                # Heartbeat log every 5 seconds
+                                current_time = time.time()
+                                if current_time - last_heartbeat >= 5.0:
+                                    elapsed = current_time - last_heartbeat
+                                    fps = frame_count / elapsed if elapsed > 0 else 0
+                                    print(f"[Heartbeat] {frame_count} frames, {pose_count} poses sent, "
+                                          f"{fps:.1f} fps, {num_keypoints} keypoints")
+                                    frame_count = 0
+                                    pose_count = 0
+                                    last_heartbeat = current_time
+                        
+                        except Exception as decode_error:
+                            # Ignore decode errors until we get a keyframe
+                            if frame_count == 0:
+                                # Still waiting for first valid frame - this is normal
+                                # Log occasionally
+                                current_time = time.time()
+                                if current_time - last_heartbeat >= 5.0:
+                                    print(f"[Heartbeat] Waiting for keyframe... ({bytes_received} bytes received)")
+                                    last_heartbeat = current_time
+                                pass
+                            else:
+                                # We were receiving frames but now getting errors - that's bad
+                                import traceback
+                                print(f"✗ Decode error after {frame_count} frames: {decode_error}")
+                                traceback.print_exc()
+                                raise
                     
                     except socket.timeout:
                         # Check if we're stuck waiting for data
@@ -199,17 +217,12 @@ class PoseServer:
                             last_heartbeat = current_time
                         pass
                     except Exception as e:
-                        if frame_count == 0:  # Likely pose detection error
-                            # Log the actual error
-                            import traceback
-                            print(f"✗ Error during pose detection: {e}")
-                            print("Full traceback:")
-                            traceback.print_exc()
-                            # Exit streaming on error
-                            streaming = False
-                            break
-                        else:
-                            raise
+                        # Unexpected error
+                        import traceback
+                        print(f"✗ Unexpected error: {e}")
+                        traceback.print_exc()
+                        streaming = False
+                        break
         
         except Exception as e:
             print(f"✗ Client error: {e}")

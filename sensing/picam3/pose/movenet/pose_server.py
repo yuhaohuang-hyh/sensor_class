@@ -245,9 +245,7 @@ class PoseServer:
     
     def _format_pose_data(self, keypoints):
         """Format keypoints as compact JSON"""
-        # keypoints shape: (1, 1, 17, 3) -> [y, x, confidence]
-        kp = keypoints[0, 0]  # (17, 3)
-        
+        # keypoints shape: (17, 3) -> [y, x, confidence]
         # Only include keypoints above threshold
         data = {
             "ts": int(time.time() * 1000),
@@ -255,7 +253,7 @@ class PoseServer:
         }
         
         for i in range(17):
-            y, x, conf = kp[i]
+            y, x, conf = keypoints[i]
             if conf >= self.threshold:
                 data["kp"].append({
                     "i": i,  # keypoint index

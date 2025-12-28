@@ -11,8 +11,6 @@ import sys
 import time
 import json
 import av
-import numpy as np
-from threading import Thread, Lock
 from movenet_pose import MoveNetPose
 
 
@@ -23,10 +21,6 @@ class PoseServer:
         self.server_port = server_port
         self.threshold = threshold
         self.running = True
-        
-        # Shared state
-        self.latest_keypoints = None
-        self.keypoints_lock = Lock()
         
         # Initialize pose detector
         print("Initializing MoveNet...")
@@ -42,6 +36,7 @@ class PoseServer:
     
     def _connect_camera(self):
         """Connect to local camera server"""
+        print(f"Connecting to camera server at localhost:{self.camera_port}...")
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(5.0)
         sock.connect(("localhost", self.camera_port))
@@ -51,28 +46,92 @@ class PoseServer:
         if response != "OK":
             raise Exception(f"Unexpected camera response: {response}")
         
+        print("Connected to camera!")
         return sock
     
-    def _camera_thread(self):
-        """Background thread that continuously processes camera frames"""
-        print(f"Connecting to camera server at localhost:{self.camera_port}...")
+    def _disconnect_camera(self, camera_sock, streaming):
+        """Disconnect from camera server"""
+        try:
+            if streaming:
+                camera_sock.send(b"STOP\n")
+            camera_sock.send(b"DISCONNECT\n")
+        except:
+            pass
+        finally:
+            camera_sock.close()
+            print("Disconnected from camera")
+    
+    def _handle_client(self, client_sock, client_addr):
+        """Handle individual client connection"""
+        print(f"Client connected from {client_addr[0]}:{client_addr[1]}")
         
-        while self.running:
-            try:
-                camera_sock = self._connect_camera()
-                print("Connected to camera!")
+        # Set TCP_NODELAY for low latency
+        client_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        
+        # Send welcome
+        client_sock.send(b"OK\n")
+        
+        streaming = False
+        frame_count = 0
+        camera_sock = None
+        decoder = None
+        client_sock.settimeout(0.1)
+        
+        try:
+            while self.running:
+                # Check for commands
+                try:
+                    cmd = client_sock.recv(64).decode().strip()
+                    if not cmd:
+                        break
+                    
+                    if cmd == "START":
+                        if not camera_sock:
+                            # Connect to camera if not already connected
+                            try:
+                                camera_sock = self._connect_camera()
+                                camera_sock.settimeout(0.1)
+                                decoder = av.codec.CodecContext.create('h264', 'r')
+                            except Exception as e:
+                                error_msg = f"ERROR: Failed to connect to camera: {e}\n"
+                                client_sock.send(error_msg.encode())
+                                print(f"Failed to connect to camera: {e}")
+                                continue
+                        
+                        if not streaming:
+                            # Start streaming from camera
+                            camera_sock.send(b"START\n")
+                            streaming = True
+                            frame_count = 0
+                            print("Started streaming pose data")
+                    
+                    elif cmd == "STOP":
+                        if streaming:
+                            # Stop streaming but keep camera connected
+                            camera_sock.send(b"STOP\n")
+                            streaming = False
+                            client_sock.send(b"OK\n")
+                            print("Stopped streaming (camera still connected)")
+                        else:
+                            client_sock.send(b"OK\n")
+                    
+                    elif cmd == "DISCONNECT":
+                        print("Client requested disconnect")
+                        break
+                    else:
+                        client_sock.send(b"ERROR: Unknown command\n")
                 
-                # Start streaming
-                camera_sock.send(b"START\n")
-                decoder = av.codec.CodecContext.create('h264', 'r')
-                camera_sock.settimeout(1.0)
+                except socket.timeout:
+                    pass
                 
-                frame_count = 0
-                while self.running:
+                # Process camera frames and stream pose data if active
+                if streaming and camera_sock:
                     try:
                         data = camera_sock.recv(65536)
                         if not data:
                             print("Camera connection closed")
+                            streaming = False
+                            camera_sock = None
                             break
                         
                         # Decode H.264
@@ -86,85 +145,32 @@ class PoseServer:
                             # Run pose detection
                             keypoints, _ = self.detector.detect(frame)
                             
-                            # Update shared state
-                            with self.keypoints_lock:
-                                self.latest_keypoints = keypoints
+                            # Convert to JSON and send
+                            pose_data = self._format_pose_data(keypoints)
+                            try:
+                                client_sock.send((json.dumps(pose_data) + "\n").encode())
+                            except (BrokenPipeError, ConnectionResetError):
+                                print("Client disconnected during send")
+                                streaming = False
+                                break
                             
                             frame_count += 1
                     
                     except socket.timeout:
-                        continue
+                        pass
                     except Exception as e:
                         if frame_count == 0:  # Waiting for keyframe
-                            continue
+                            pass
                         else:
                             raise
-                
-            except Exception as e:
-                if self.running:
-                    print(f"Camera error: {e}, reconnecting in 2s...")
-                    time.sleep(2)
-            finally:
-                try:
-                    camera_sock.close()
-                except:
-                    pass
-    
-    def _handle_client(self, client_sock, client_addr):
-        """Handle individual client connection"""
-        print(f"Client connected from {client_addr[0]}:{client_addr[1]}")
-        
-        # Set TCP_NODELAY for low latency
-        client_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        
-        # Send welcome
-        client_sock.send(b"OK\n")
-        
-        streaming = False
-        client_sock.settimeout(0.1)
-        
-        try:
-            while self.running:
-                # Check for commands
-                try:
-                    cmd = client_sock.recv(64).decode().strip()
-                    if not cmd:
-                        break
-                    
-                    if cmd == "START":
-                        streaming = True
-                        print("Started streaming pose data")
-                    elif cmd == "STOP":
-                        streaming = False
-                        client_sock.send(b"OK\n")
-                        print("Stopped streaming pose data")
-                    elif cmd == "DISCONNECT":
-                        print("Client requested disconnect")
-                        break
-                    else:
-                        client_sock.send(b"ERROR: Unknown command\n")
-                
-                except socket.timeout:
-                    pass
-                
-                # Stream pose data if active
-                if streaming:
-                    with self.keypoints_lock:
-                        keypoints = self.latest_keypoints
-                    
-                    if keypoints is not None:
-                        # Convert to JSON
-                        data = self._format_pose_data(keypoints)
-                        try:
-                            client_sock.send((json.dumps(data) + "\n").encode())
-                        except (BrokenPipeError, ConnectionResetError):
-                            break
-                    
-                    time.sleep(0.01)  # ~100Hz max
         
         except Exception as e:
             print(f"Client error: {e}")
         finally:
+            # Disconnect from camera if still connected
+            if camera_sock:
+                self._disconnect_camera(camera_sock, streaming)
+            
             client_sock.close()
             print(f"Client {client_addr[0]}:{client_addr[1]} disconnected")
     
@@ -193,10 +199,6 @@ class PoseServer:
     
     def run(self):
         """Main server loop"""
-        # Start camera processing thread
-        camera_thread = Thread(target=self._camera_thread, daemon=True)
-        camera_thread.start()
-        
         # Setup server socket
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -205,7 +207,9 @@ class PoseServer:
         server_sock.settimeout(1.0)
         
         print(f"Pose TCP Server listening on port {self.server_port}")
+        print(f"Camera server: localhost:{self.camera_port}")
         print("Waiting for client connection...")
+        print("(Camera will be connected when client sends START command)")
         
         try:
             while self.running:

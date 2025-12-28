@@ -34,19 +34,40 @@ class PoseServer:
         print(f"\nReceived signal {signum}, shutting down...")
         self.running = False
     
-    def _connect_camera(self):
-        """Connect to local camera server"""
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(5.0)
-        sock.connect(("localhost", self.camera_port))
+    def _connect_camera(self, max_retries=5, initial_delay=1.0):
+        """
+        Connect to local camera server with retry logic
         
-        # Read welcome message
-        response = sock.recv(1024).decode().strip()
-        if response != "OK":
-            raise Exception(f"Unexpected camera response: {response}")
+        Args:
+            max_retries: Maximum number of connection attempts
+            initial_delay: Initial delay between retries (doubles each time)
+        """
+        delay = initial_delay
         
-        print(f"✓ Camera handshake OK")
-        return sock
+        for attempt in range(1, max_retries + 1):
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(5.0)
+                sock.connect(("localhost", self.camera_port))
+                
+                # Read welcome message
+                response = sock.recv(1024).decode().strip()
+                if response != "OK":
+                    raise Exception(f"Unexpected camera response: {response}")
+                
+                print(f"✓ Camera handshake OK")
+                return sock
+            
+            except (ConnectionRefusedError, socket.timeout, OSError) as e:
+                if attempt < max_retries:
+                    print(f"Camera connection attempt {attempt}/{max_retries} failed: {e}")
+                    print(f"Retrying in {delay:.1f}s...")
+                    time.sleep(delay)
+                    delay *= 2  # Exponential backoff
+                else:
+                    print(f"✗ Failed to connect to camera after {max_retries} attempts")
+                    raise Exception(f"Camera server not available on localhost:{self.camera_port}. "
+                                  f"Make sure camera_server is running: systemctl status camera_server")
     
     def _disconnect_camera(self, camera_sock, streaming):
         """Disconnect from camera server"""

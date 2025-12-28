@@ -206,12 +206,19 @@ class PoseServer:
                                 num_keypoints = len(pose_data['kp'])
                                 
                                 # Send to client
-                                client_sock.send((json.dumps(pose_data) + "\n").encode())
+                                json_str = json.dumps(pose_data) + "\n"
+                                json_bytes = json_str.encode()
+                                bytes_sent = client_sock.send(json_bytes)
+                                
+                                # Verify all bytes were sent
+                                if bytes_sent != len(json_bytes):
+                                    print(f"⚠ Warning: Partial send - sent {bytes_sent}/{len(json_bytes)} bytes")
+                                
                                 pose_count += 1
                                 
                                 # First pose sent
                                 if pose_count == 1:
-                                    print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms)")
+                                    print(f"✓ First pose sent! ({num_keypoints} keypoints, {inference_time:.1f}ms, {bytes_sent} bytes)")
                                 
                                 frame_count += 1
                                 
@@ -222,8 +229,7 @@ class PoseServer:
                                     fps = frame_count / elapsed if elapsed > 0 else 0
                                     print(f"[Heartbeat] {frame_count} frames, {pose_count} poses sent, "
                                           f"{fps:.1f} fps, {num_keypoints} keypoints")
-                                    frame_count = 0
-                                    pose_count = 0
+                                    # Don't reset counters - keep them cumulative
                                     last_heartbeat = current_time
                             
                             except (BrokenPipeError, ConnectionResetError):

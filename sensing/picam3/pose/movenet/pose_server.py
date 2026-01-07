@@ -16,7 +16,7 @@ import cv2
 from movenet_pose import MoveNetPose
 
 # Configuration - set to True to include base64-encoded frames with pose data
-SEND_FRAMES = False
+SEND_FRAMES = True
 FRAME_JPEG_QUALITY = 70  # JPEG quality (0-100), lower = smaller size
 
 

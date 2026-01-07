@@ -2,6 +2,7 @@
 
 import sys
 import argparse
+import base64
 import cv2
 import numpy as np
 import time
@@ -124,16 +125,34 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
     print("\nVisualization running...")
     print("Press 'q' to quit, 'l' to toggle labels")
     
+    # Track if we're receiving frames
+    receiving_frames = False
+    
     try:
         while True:
             # Get pose data (non-blocking)
             pose_data = client.get_data(timeout=0.01)
             
             current_keypoints = []
+            current_frame = None
             
             if pose_data is not None:
                 keypoints = pose_data.get('kp', [])
                 total_frames += 1
+                
+                # Check for frame data
+                if 'frame' in pose_data:
+                    try:
+                        # Decode base64 JPEG frame
+                        jpeg_bytes = base64.b64decode(pose_data['frame'])
+                        jpeg_array = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+                        current_frame = cv2.imdecode(jpeg_array, cv2.IMREAD_COLOR)
+                        if not receiving_frames:
+                            frame_size = pose_data.get('frame_size', 'unknown')
+                            print(f"Receiving frames from server (size: {frame_size})")
+                            receiving_frames = True
+                    except Exception as e:
+                        print(f"Failed to decode frame: {e}")
                 
                 # Only update if we have valid keypoints
                 if keypoints:
@@ -153,8 +172,12 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
             # Calculate time since last valid pose
             time_since_pose = time.time() - last_pose_time
             
-            # Create canvas
-            canvas = np.full((height, width, 3), BG_COLOR, dtype=np.uint8)
+            # Create canvas - use frame if available, otherwise dark gray
+            if current_frame is not None:
+                # Resize frame to display size
+                canvas = cv2.resize(current_frame, (width, height))
+            else:
+                canvas = np.full((height, width, 3), BG_COLOR, dtype=np.uint8)
             
             # Draw last valid pose if recent (within 2 seconds)
             if last_valid_keypoints and time_since_pose < 2.0:
@@ -229,8 +252,9 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
 def main():
     parser = argparse.ArgumentParser(description="Pose Visualization UI")
     parser.add_argument(
-        "ip",
-        help="Pose server IP address"
+        "--ip",
+        default="10.12.194.1",
+        help="Pose server IP address (default: 10.12.194.1)"
     )
     parser.add_argument(
         "--port",

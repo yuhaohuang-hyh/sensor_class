@@ -73,22 +73,45 @@ class MoveNetPose:
         print(f"Model loaded: input shape {self.input_shape}, dtype {self.input_dtype}")
         print(f"Using {num_threads} threads")
     
-    def preprocess(self, image: np.ndarray) -> np.ndarray:
+    def preprocess(self, image: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """
-        Preprocess image for MoveNet inference
+        Preprocess image for MoveNet inference using letterboxing
         
         Args:
             image: Input image as numpy array (H, W, 3) in RGB format
             
         Returns:
-            Preprocessed image tensor
+            Tuple of (preprocessed tensor, letterboxed image for visualization)
         """
-        # Resize to model input size
         import cv2
-        resized = cv2.resize(image, (self.input_width, self.input_height))
+        
+        h, w = image.shape[:2]
+        target_size = max(self.input_width, self.input_height)
+        
+        # Calculate letterbox padding to make square
+        if h > w:
+            # Portrait: add horizontal padding
+            pad_total = h - w
+            pad_left = pad_total // 2
+            pad_right = pad_total - pad_left
+            padded = cv2.copyMakeBorder(image, 0, 0, pad_left, pad_right, 
+                                         cv2.BORDER_CONSTANT, value=(0, 0, 0))
+        elif w > h:
+            # Landscape: add vertical padding
+            pad_total = w - h
+            pad_top = pad_total // 2
+            pad_bottom = pad_total - pad_top
+            padded = cv2.copyMakeBorder(image, pad_top, pad_bottom, 0, 0,
+                                         cv2.BORDER_CONSTANT, value=(0, 0, 0))
+        else:
+            # Already square
+            padded = image
+        
+        # Resize to model input size (now aspect-ratio preserving)
+        letterboxed = cv2.resize(padded, (self.input_width, self.input_height))
         
         # Add batch dimension
-        input_tensor = np.expand_dims(resized, axis=0)
+        input_tensor = np.expand_dims(letterboxed, axis=0)
         
         # Convert to expected dtype (uint8 for INT8 model)
         if self.input_dtype == np.uint8:
@@ -97,9 +120,9 @@ class MoveNetPose:
             # For float models, normalize to [0, 1] or [-1, 1]
             input_tensor = input_tensor.astype(np.float32) / 255.0
         
-        return input_tensor
+        return input_tensor, letterboxed
     
-    def detect(self, image: np.ndarray) -> Tuple[np.ndarray, float]:
+    def detect(self, image: np.ndarray) -> Tuple[np.ndarray, float, np.ndarray]:
         """
         Run pose detection on an image
         
@@ -107,11 +130,12 @@ class MoveNetPose:
             image: Input image as numpy array (H, W, 3) in RGB format
             
         Returns:
-            Tuple of (keypoints array [17, 3], inference time in ms)
+            Tuple of (keypoints array [17, 3], inference time in ms, letterboxed frame)
             Each keypoint has [y, x, confidence] normalized to [0, 1]
+            The letterboxed frame is the exact 192x192 image that was processed
         """
-        # Preprocess
-        input_tensor = self.preprocess(image)
+        # Preprocess with letterboxing
+        input_tensor, letterboxed_frame = self.preprocess(image)
         
         # Run inference
         start_time = time.perf_counter()
@@ -123,7 +147,7 @@ class MoveNetPose:
         # Output shape is [1, 1, 17, 3] - reshape to [17, 3]
         keypoints = keypoints_with_scores[0, 0, :, :]
         
-        return keypoints, inference_time
+        return keypoints, inference_time, letterboxed_frame
     
     def get_keypoints_pixels(self, keypoints: np.ndarray, 
                               image_height: int, 
@@ -246,7 +270,7 @@ if __name__ == "__main__":
         image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         
         # Run detection
-        keypoints, inference_time = detector.detect(image_rgb)
+        keypoints, inference_time, letterboxed_frame = detector.detect(image_rgb)
         print(f"Inference time: {inference_time:.1f} ms")
         
         # Draw results

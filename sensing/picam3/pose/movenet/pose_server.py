@@ -10,8 +10,14 @@ import signal
 import sys
 import time
 import json
+import base64
 import av
+import cv2
 from movenet_pose import MoveNetPose
+
+# Configuration - set to True to include base64-encoded frames with pose data
+SEND_FRAMES = False
+FRAME_JPEG_QUALITY = 70  # JPEG quality (0-100), lower = smaller size
 
 
 class PoseServer:
@@ -202,11 +208,11 @@ class PoseServer:
                                 # Convert to RGB numpy array
                                 frame = av_frame.to_ndarray(format='rgb24')
                                 
-                                # Run pose detection
-                                keypoints, inference_time = self.detector.detect(frame)
+                                # Run pose detection (returns letterboxed frame)
+                                keypoints, inference_time, letterboxed_frame = self.detector.detect(frame)
                                 
                                 # Convert to JSON and send
-                                pose_data = self._format_pose_data(keypoints)
+                                pose_data = self._format_pose_data(keypoints, letterboxed_frame)
                                 num_keypoints = len(pose_data['kp'])
                                 
                                 # Send to client
@@ -279,8 +285,8 @@ class PoseServer:
             print(f"Client {client_addr[0]}:{client_addr[1]} disconnected "
                   f"(processed {frame_count} frames, sent {pose_count} poses)")
     
-    def _format_pose_data(self, keypoints):
-        """Format keypoints as compact JSON"""
+    def _format_pose_data(self, keypoints, frame=None):
+        """Format keypoints as compact JSON, optionally with frame data"""
         # keypoints shape: (17, 3) -> [y, x, confidence]
         # Only include keypoints above threshold
         data = {
@@ -297,6 +303,15 @@ class PoseServer:
                     "y": round(float(y), 3),
                     "c": round(float(conf), 2)
                 })
+        
+        # Include frame if SEND_FRAMES is enabled
+        if SEND_FRAMES and frame is not None:
+            # Frame is already letterboxed to 192x192 by MoveNet preprocessor
+            # Convert RGB to BGR for cv2.imencode
+            bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            _, jpeg = cv2.imencode('.jpg', bgr_frame, [cv2.IMWRITE_JPEG_QUALITY, FRAME_JPEG_QUALITY])
+            data["frame"] = base64.b64encode(jpeg.tobytes()).decode('ascii')
+            data["frame_size"] = list(frame.shape[:2])  # [height, width]
         
         return data
     

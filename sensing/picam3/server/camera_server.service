@@ -1,11 +1,12 @@
 [Unit]
 Description=Camera TCP Streaming Server
-After=network.target
+After=network.target systemd-udev-settle.service
 
 [Service]
 Type=simple
 User=root
 WorkingDirectory=/usr/local/bin
+ExecStartPre=/bin/sleep 5
 ExecStart=/usr/local/bin/camera_server 8554
 Restart=always
 RestartSec=5

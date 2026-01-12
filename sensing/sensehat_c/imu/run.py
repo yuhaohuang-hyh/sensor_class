@@ -1,4 +1,8 @@
 # from IMU import IMU
+import sys
+if "/home/pi/rpi-zero-setup/" not in sys.path:
+    sys.path.insert(0, "/home/pi/rpi-zero-setup/")
+
 from sensing.sensehat_c.imu.IMU import IMU
 import math
 

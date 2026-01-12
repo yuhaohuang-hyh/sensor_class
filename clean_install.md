@@ -1,7 +1,7 @@
 # This is script for clean installation of Raspberry Pi (on Macbook)
 
-## Step 1: Download Raspberry Pi Imager 
-- Download Raspberry Pi Imager from [Raspberry Pi website](https://www.raspberrypi.org/software/)
+## Step 1: Download Raspberry Pi Imager v2.0.0
+- Download Raspberry Pi Imager from [Raspberry Pi website](https://www.raspberrypi.com/software/)
 - Install Raspberry Pi Imager
 - Open Raspberry Pi Imager
 
@@ -9,9 +9,13 @@
 
 - Insert SD card into your computer using card reader
 - Open Raspberry Pi Imager
-- Select `RASPBERRY Pi ZERO 2 W` from **Raspberry Pi Device**
-- Select `Raspberry Pi OS (32-bit)` from **Operating System**
+- Select `RASPBERRY Pi ZERO 2 W` from **Device**
+- Select `Raspberry Pi OS (64-bit)` from **OS**
 - Select your SD card from **Storage**
+- In Customization
+   - add `pi` as hostname
+   - set localization parameters
+   - add username and password for pi access
 - Press "Next"
 
 ### Step 2.1: Edit configurations for hostname, wifi and ssh

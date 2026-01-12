@@ -1,0 +1,13 @@
+[Unit]
+Description=Setup hostname based on MAC address
+After=multi-user.target network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStartPre=/bin/chmod +x /home/pi/rpi-zero-setup/network/setup_hostname.sh
+ExecStart=/home/pi/rpi-zero-setup/network/setup_hostname.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

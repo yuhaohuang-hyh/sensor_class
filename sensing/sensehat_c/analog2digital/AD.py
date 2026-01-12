@@ -99,7 +99,7 @@ if __name__ == '__main__':
         print("\nADS1015 Error\n")
     while True:
         try:
-            time.sleep(0.5)
+            # time.sleep(0.5)
             AIN0_DATA=ads1015.ADS1015_SINGLE_READ(0)
             AIN1_DATA=ads1015.ADS1015_SINGLE_READ(1)
             AIN2_DATA=ads1015.ADS1015_SINGLE_READ(2)

@@ -1,0 +1,26 @@
+[Unit]
+Description=Camera TCP Streaming Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/usr/local/bin
+ExecStart=/usr/local/bin/camera_server 8554
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Timeout and kill settings
+TimeoutStopSec=10
+KillMode=mixed
+KillSignal=SIGTERM
+SendSIGKILL=yes
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

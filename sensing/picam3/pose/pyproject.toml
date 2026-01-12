@@ -1,0 +1,16 @@
+[project]
+name = "pose"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "av>=12.3.0,<14.0.0",
+    "numpy>=1.21.0,<1.24.0",
+    "opencv-python-headless>=4.6.0,<4.10.0",
+    "tflite-runtime>=2.14.0",
+    "pillow>=10.0.0",
+    "psutil>=5.9.0",
+    "rpi-lgpio>=0.4",
+    "spidev>=3.6",
+]

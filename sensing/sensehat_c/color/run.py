@@ -1,6 +1,10 @@
 #!/usr/bin/python
 # -*- coding: UTF-8 -*-
 from __future__ import print_function
+import sys
+if "/home/pi/rpi-zero-setup/" not in sys.path:
+    sys.path.insert(0, "/home/pi/rpi-zero-setup/")
+
 import time
 # from TCS34087 import TCS34087
 from sensing.sensehat_c.color.TCS34087 import TCS34087

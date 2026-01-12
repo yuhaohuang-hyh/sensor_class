@@ -5,9 +5,10 @@ This directory contains signal processing functions that transform raw IMU data 
 ## How It Works
 
 1. Each processor is a Python function decorated with `@register_processor`
-2. The function receives current data and historical samples
-3. The function returns processed data in the same format
-4. Processors are automatically discovered and loaded by the UI
+2. The function receives current data, historical samples, and a persistent state dict
+3. The function returns **`x`, `y`, `z` values** to be plotted
+4. Optionally return a **`display`** dict to show values in the UI
+5. Processors are automatically discovered and loaded by the UI
 
 ## Creating Your Own Processor
 
@@ -32,25 +33,31 @@ except NameError:
 
 ```python
 @register_processor("My Custom Filter", "Description of what it does")
-def my_filter(data: Dict[str, Any], history: List[Dict[str, Any]]) -> Dict[str, Any]:
+def my_filter(data: Dict[str, Any], history: List[Dict[str, Any]], state: Dict[str, Any]) -> Dict[str, Any]:
     """
     Your filter description.
     
     Args:
         data: Current IMU sample
         history: List of previous samples (up to 500)
+        state: Persistent dict that survives across calls (resets on Start/Stop)
         
     Returns:
-        Processed data dictionary
+        Dict with 'x', 'y', 'z' keys for plotting, and optional 'display' dict
     """
-    # Start with a copy of the input data
-    processed = data.copy()
+    # Use state to track values across calls
+    state['count'] = state.get('count', 0) + 1
     
-    # Your processing logic here
-    # Example: Simple scaling
-    processed['ax'] = data['ax'] * 0.9
-    
-    return processed
+    # Return x, y, z for the plot, and display values for the UI
+    return {
+        'x': data.get('ax', 0) * 0.9,
+        'y': data.get('ay', 0) * 0.9,
+        'z': data.get('az', 0) * 0.9,
+        'display': {
+            'Sample Count': state['count'],
+            'Status': 'Running'
+        }
+    }
 ```
 
 ### Step 4: Test your processor
@@ -66,7 +73,68 @@ def my_filter(data: Dict[str, Any], history: List[Dict[str, Any]]) -> Dict[str, 
 
 No need to restart the application - just click refresh!
 
-## Data Format
+## Output Format
+
+Your processor must return a dictionary with **`x`, `y`, `z`** keys:
+
+```python
+return {
+    'x': value_for_x_axis,  # Will be plotted as "X" line
+    'y': value_for_y_axis,  # Will be plotted as "Y" line  
+    'z': value_for_z_axis,  # Will be plotted as "Z" line
+    'display': {            # Optional: shown in UI above the plot
+        'Label': value      # Value must be str, int, or float
+    }
+}
+```
+
+**You decide what values to put in x, y, z!** You can use:
+- Accelerometer values: `data['ax']`, `data['ay']`, `data['az']`
+- Gyroscope values: `data['gx']`, `data['gy']`, `data['gz']`
+- Magnetometer values: `data['mx']`, `data['my']`, `data['mz']`
+- Rotation angles: `data['r']`, `data['p']`, `data['y']`
+- Any computed values you want!
+
+## State (Persistent Storage)
+
+The `state` parameter is a dictionary that persists across function calls:
+
+```python
+def my_filter(data, history, state):
+    # Increment a counter each call
+    state['count'] = state.get('count', 0) + 1
+    
+    # Track max value ever seen
+    state['max_ax'] = max(state.get('max_ax', 0), data.get('ax', 0))
+    
+    # Track zero crossings
+    current = data.get('ax', 0)
+    prev = state.get('prev_ax', current)
+    if (prev < 0 and current >= 0) or (prev >= 0 and current < 0):
+        state['crossings'] = state.get('crossings', 0) + 1
+    state['prev_ax'] = current
+```
+
+**Important**: State resets when you click **Stop** then **Start** in the UI.
+
+## Display (UI Output)
+
+Return a `display` dict to show values above the plot:
+
+```python
+return {
+    'x': ..., 'y': ..., 'z': ...,
+    'display': {
+        'Samples': state['count'],
+        'Max Value': state['max_ax'],
+        'Status': 'Running'
+    }
+}
+```
+
+**Display notes**:\n- All values are automatically converted to strings\n- You can display any value - numbers, strings, even dicts for debugging!\n- Multiple key-value pairs are shown separated by `|`
+
+## Input Data Format
 
 Each IMU data sample is a dictionary with these fields:
 
@@ -85,56 +153,27 @@ Each IMU data sample is a dictionary with these fields:
 | `mx` | int | Magnetometer X-axis (raw) |
 | `my` | int | Magnetometer Y-axis (raw) |
 | `mz` | int | Magnetometer Z-axis (raw) |
-| `t` | float | Temperature (°C) |
 
 ## Example: Moving Average Filter
 
 See `example_smooth.py` for a complete working example that:
 - Uses the `@register_processor` decorator
 - Accesses historical data
-- Smooths the signal using a moving average
-- Returns properly formatted data
+- Uses `state` to count samples and track zero crossings
+- Returns `display` values shown in the UI
+- Smooths accelerometer values using a moving average
 
 ## Tips
 
 - **Start simple**: Get a basic processor working first, then add complexity
 - **Use history**: The `history` list contains up to 500 previous samples
+- **Use state**: Track values across calls (counters, max/min, previous values)
+- **Use display**: Show computed values in the UI for debugging and feedback
 - **Handle missing data**: Use `data.get('field', default_value)` to avoid errors
 - **Test incrementally**: Make small changes and test after each change
 - **Print for debugging**: Use `print()` statements to see what's happening
 - **Copy the example**: Start by copying `example_smooth.py` and modifying it
 
-## Common Patterns
-
-### Pattern 1: Process all axes the same way
-```python
-for axis in ['ax', 'ay', 'az']:
-    processed[axis] = some_function(data[axis])
-```
-
-### Pattern 2: Use a sliding window
-```python
-window_size = 20
-if len(history) >= window_size:
-    recent = history[-window_size:]
-    # Process recent samples
-```
-
-### Pattern 3: Exponential smoothing
-```python
-alpha = 0.3  # Smoothing factor (0-1)
-if len(history) > 0:
-    prev = history[-1]
-    processed['ax'] = alpha * data['ax'] + (1 - alpha) * prev['ax']
-```
-
-### Pattern 4: Calculate derivative
-```python
-if len(history) > 0:
-    prev = history[-1]
-    dt = (data['ts'] - prev['ts']) / 1000.0  # Convert ms to seconds
-    processed['vx'] = (data['ax'] - prev['ax']) / dt  # Velocity
-```
 
 ## Debugging
 
@@ -151,6 +190,10 @@ If your processor crashes:
 2. Add try-except blocks to catch errors
 3. Use print statements to debug
 4. Test with simple operations first
+
+If the streaming does not start
+1. Try to Stop and Start the streaming, sometimes it gets stuck.
+2. If that does not work, disconnect and reconnect the IMU.
 
 ## Need Help?
 

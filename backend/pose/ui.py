@@ -118,6 +118,7 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
     
     # Pose state
     last_valid_keypoints = []
+    last_valid_frame = None  # Persist last frame to prevent flickering
     last_pose_time = time.time()
     total_frames = 0
     frames_with_pose = 0
@@ -133,9 +134,6 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
             # Get pose data (non-blocking)
             pose_data = client.get_data(timeout=0.01)
             
-            current_keypoints = []
-            current_frame = None
-            
             if pose_data is not None:
                 keypoints = pose_data.get('kp', [])
                 total_frames += 1
@@ -146,7 +144,9 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
                         # Decode base64 JPEG frame
                         jpeg_bytes = base64.b64decode(pose_data['frame'])
                         jpeg_array = np.frombuffer(jpeg_bytes, dtype=np.uint8)
-                        current_frame = cv2.imdecode(jpeg_array, cv2.IMREAD_COLOR)
+                        decoded_frame = cv2.imdecode(jpeg_array, cv2.IMREAD_COLOR)
+                        if decoded_frame is not None:
+                            last_valid_frame = decoded_frame
                         if not receiving_frames:
                             frame_size = pose_data.get('frame_size', 'unknown')
                             print(f"Receiving frames from server (size: {frame_size})")
@@ -158,7 +158,6 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
                 if keypoints:
                     last_valid_keypoints = keypoints
                     last_pose_time = time.time()
-                    current_keypoints = keypoints
                     frames_with_pose += 1
                 
                 # Update FPS
@@ -172,10 +171,10 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
             # Calculate time since last valid pose
             time_since_pose = time.time() - last_pose_time
             
-            # Create canvas - use frame if available, otherwise dark gray
-            if current_frame is not None:
+            # Create canvas - use last valid frame if available, otherwise dark gray
+            if last_valid_frame is not None:
                 # Resize frame to display size
-                canvas = cv2.resize(current_frame, (width, height))
+                canvas = cv2.resize(last_valid_frame, (width, height))
             else:
                 canvas = np.full((height, width, 3), BG_COLOR, dtype=np.uint8)
             
@@ -245,7 +244,10 @@ def run_visualization(ip: str, port: int = 8766, width: int = 640, height: int =
         time.sleep(0.2)
         client.disconnect()
         cv2.destroyAllWindows()
-        print(f"\nStats: {frames_with_pose}/{total_frames} frames had poses ({frames_with_pose/total_frames*100:.1f}%)")
+        if total_frames > 0:
+            print(f"\nStats: {frames_with_pose}/{total_frames} frames had poses ({frames_with_pose/total_frames*100:.1f}%)")
+        else:
+            print("\nNo frames received")
         print("Done!")
 
 

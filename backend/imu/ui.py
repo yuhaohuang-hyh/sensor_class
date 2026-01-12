@@ -9,10 +9,12 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 import dearpygui.dearpygui as dpg
+import csv
 from collections import deque
 import threading
 import time
-from typing import Dict, Any, Optional
+from datetime import datetime
+from typing import Dict, Any, Optional, TextIO
 
 from imu.client import IMUClient
 from imu.processor import discover_processors, get_processors, clear_all_history
@@ -56,8 +58,12 @@ class IMUVisualizerApp:
         self.show_rotation = True
         self.show_mag = True
         
-        # Accelerometer scaling factor: raw values ~1000 = 1g, so multiply by 9.81/1000
-        self.accel_scale = 9.81 / 1000.0
+        # Accelerometer scaling: 16384 raw = 1g for typical ±2g range IMU
+        self.accel_scale = 9.81 / 16384.0
+        
+        # Gyroscope scaling: 16.4 LSB/(°/s) at ±2000°/s, convert to rad/s
+        # raw_dps = raw / 16.4, then convert to rad/s: raw_dps * π/180
+        self.gyro_scale = (1.0 / 16.0) * (3.14159265 / 180.0)
         
         # Discover and load processors
         discover_processors()
@@ -75,6 +81,43 @@ class IMUVisualizerApp:
         # Sample counter for x-axis
         self.sample_count = 0
         
+        # Angle smoothing state (to reduce noise and jumps)
+        self.smoothed_angles = {'r': None, 'p': None, 'y': None}
+        self.angle_alpha = 0.3  # Smoothing factor (0-1, lower = smoother)
+        
+        # Recording state
+        self.is_recording = False
+        self.csv_file: Optional[TextIO] = None
+        self.csv_writer = None
+    
+    def smooth_angle(self, current: float, axis: str) -> float:
+        """Smooth angle using exponential filter with circular interpolation."""
+        import math
+        prev = self.smoothed_angles[axis]
+        if prev is None:
+            self.smoothed_angles[axis] = current
+            return current
+        
+        # Compute the shortest angular difference (handles wrap-around)
+        diff = current - prev
+        # Normalize diff to [-180, 180]
+        while diff > 180:
+            diff -= 360
+        while diff < -180:
+            diff += 360
+        
+        # Apply exponential smoothing
+        smoothed = prev + self.angle_alpha * diff
+        
+        # Normalize result to [-180, 180]
+        while smoothed > 180:
+            smoothed -= 360
+        while smoothed < -180:
+            smoothed += 360
+        
+        self.smoothed_angles[axis] = smoothed
+        return smoothed
+        
     def setup_ui(self):
         """Create the Dear PyGui UI."""
         dpg.create_context()
@@ -82,6 +125,15 @@ class IMUVisualizerApp:
         
         # Scale up the global font for better readability
         dpg.set_global_font_scale(1.3)  # 30% larger text
+        
+        # Create a global theme for disabled button styling
+        with dpg.theme() as disabled_theme:
+            with dpg.theme_component(dpg.mvButton, enabled_state=False):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (128, 128, 128), category=dpg.mvThemeCat_Core)
+        dpg.bind_theme(disabled_theme)
         
         with dpg.window(label="IMU Visualizer", tag="main_window", no_close=True):
             # Control bar
@@ -101,6 +153,15 @@ class IMUVisualizerApp:
                 
                 dpg.add_text("●", tag="status_indicator", color=(128, 128, 128))
                 dpg.add_text("Disconnected", tag="status_text")
+            
+            # Recording control bar
+            with dpg.group(horizontal=True):
+                dpg.add_text("File Path:")
+                dpg.add_input_text(tag="filepath_input", default_value="", width=300, 
+                                  callback=self.on_filepath_change)
+                dpg.add_button(label="Record", tag="btn_record", callback=self.on_record, enabled=False)
+                dpg.add_button(label="Stop Record", tag="btn_stop_record", callback=self.on_stop_record, enabled=False)
+                dpg.add_text("", tag="record_status")
             
             dpg.add_separator()
             
@@ -125,19 +186,19 @@ class IMUVisualizerApp:
                         dpg.add_plot_axis(dpg.mvXAxis, label="Sample", tag="accel_x_axis")
                         dpg.add_plot_axis(dpg.mvYAxis, label="Acceleration (m/s²)", tag="accel_y_axis")
                         dpg.set_axis_limits_auto("accel_x_axis")
-                        dpg.set_axis_limits_auto("accel_y_axis")
+                        dpg.set_axis_limits("accel_y_axis", -20, 20)  # ±2g
                         
                         dpg.add_line_series([], [], label="X", parent="accel_y_axis", tag="accel_x_line")
                         dpg.add_line_series([], [], label="Y", parent="accel_y_axis", tag="accel_y_line")
                         dpg.add_line_series([], [], label="Z", parent="accel_y_axis", tag="accel_z_line")
                     
                     # Gyroscope plot
-                    with dpg.plot(label="Gyroscope (raw)", tag="gyro_plot"):
+                    with dpg.plot(label="Gyroscope (rad/s)", tag="gyro_plot"):
                         dpg.add_plot_legend()
                         dpg.add_plot_axis(dpg.mvXAxis, label="Sample", tag="gyro_x_axis")
-                        dpg.add_plot_axis(dpg.mvYAxis, label="Value", tag="gyro_y_axis")
+                        dpg.add_plot_axis(dpg.mvYAxis, label="Angular Rate (rad/s)", tag="gyro_y_axis")
                         dpg.set_axis_limits_auto("gyro_x_axis")
-                        dpg.set_axis_limits_auto("gyro_y_axis")
+                        dpg.set_axis_limits("gyro_y_axis", -35, 35)  # ~±2000°/s
                         
                         dpg.add_line_series([], [], label="X", parent="gyro_y_axis", tag="gyro_x_line")
                         dpg.add_line_series([], [], label="Y", parent="gyro_y_axis", tag="gyro_y_line")
@@ -209,9 +270,14 @@ class IMUVisualizerApp:
             dpg.configure_item("status_indicator", color=(0, 255, 255))
             dpg.configure_item("btn_start", enabled=False)
             dpg.configure_item("btn_stop", enabled=True)
+            self.update_record_button_state()
     
     def on_stop(self):
         """Handle stop button click."""
+        # Stop recording first if active
+        if self.is_recording:
+            self.on_stop_record()
+        
         self.running = False
         if self.update_thread:
             self.update_thread.join(timeout=2.0)
@@ -221,6 +287,7 @@ class IMUVisualizerApp:
             dpg.configure_item("status_indicator", color=(255, 255, 0))
             dpg.configure_item("btn_start", enabled=True)
             dpg.configure_item("btn_stop", enabled=False)
+            dpg.configure_item("btn_record", enabled=False)
     
     def on_disconnect(self):
         """Handle disconnect button click."""
@@ -255,6 +322,72 @@ class IMUVisualizerApp:
         self.show_mag = dpg.get_value("toggle_mag")
         dpg.configure_item("mag_plot", show=self.show_mag)
     
+    def on_filepath_change(self, sender, app_data):
+        """Handle filepath input change."""
+        self.update_record_button_state()
+    
+    def update_record_button_state(self):
+        """Update record button enabled state based on streaming and filepath."""
+        filepath = dpg.get_value("filepath_input").strip()
+        can_record = self.running and len(filepath) > 0 and not self.is_recording
+        dpg.configure_item("btn_record", enabled=can_record)
+    
+    def on_record(self):
+        """Handle record button click - start recording to CSV."""
+        filepath = dpg.get_value("filepath_input").strip()
+        if not filepath:
+            return
+        
+        # Add .csv extension if not present
+        if not filepath.lower().endswith('.csv'):
+            filepath = filepath + '.csv'
+        
+        try:
+            self.csv_file = open(filepath, 'w', newline='')
+            self.csv_writer = csv.writer(self.csv_file)
+            
+            # Write header row
+            header = ['timestamp', 'packet_ts', 'sample', 
+                     'ax', 'ay', 'az',
+                     'gx', 'gy', 'gz',
+                     'roll', 'pitch', 'yaw',
+                     'mx', 'my', 'mz']
+            
+            # Add processor output columns
+            for idx, proc in enumerate(self.processors):
+                header.extend([f'{proc.name}_x', f'{proc.name}_y', f'{proc.name}_z'])
+            
+            self.csv_writer.writerow(header)
+            
+            self.is_recording = True
+            dpg.configure_item("btn_record", enabled=False)
+            dpg.configure_item("btn_stop_record", enabled=True)
+            dpg.configure_item("btn_refresh", enabled=False)  # Disable refresh during recording
+            dpg.set_value("record_status", f"Recording to: {filepath}")
+            dpg.configure_item("record_status", color=(0, 255, 0))
+            
+        except Exception as e:
+            dpg.set_value("record_status", f"Error: {str(e)}")
+            dpg.configure_item("record_status", color=(255, 0, 0))
+    
+    def on_stop_record(self):
+        """Handle stop record button click - stop recording and close CSV."""
+        self.is_recording = False
+        
+        if self.csv_file:
+            try:
+                self.csv_file.close()
+            except:
+                pass
+            self.csv_file = None
+            self.csv_writer = None
+        
+        dpg.configure_item("btn_stop_record", enabled=False)
+        dpg.configure_item("btn_refresh", enabled=True)  # Re-enable refresh after recording
+        self.update_record_button_state()
+        dpg.set_value("record_status", "Recording stopped")
+        dpg.configure_item("record_status", color=(255, 255, 0))
+    
     def build_processed_panes(self):
         """Build the processed signal panes UI section."""
         with dpg.collapsing_header(label="Processed Signals", default_open=True, parent="processed_signals_container"):
@@ -267,6 +400,9 @@ class IMUVisualizerApp:
                     with dpg.collapsing_header(label=f"Pane {idx+1}: {proc.name}", default_open=(idx == 0)):
                         if proc.description:
                             dpg.add_text(f"Description: {proc.description}", color=(150, 150, 255))
+                        
+                        # Display text for processor output values (updated in render loop)
+                        dpg.add_text("", tag=f"proc{idx}_display", color=(255, 255, 100))
                         
                         with dpg.plot(label=proc.name, width=-1, height=300):
                             dpg.add_plot_legend()
@@ -345,6 +481,9 @@ class IMUVisualizerApp:
             buf['x'].clear()
             buf['y'].clear()
             buf['z'].clear()
+        
+        # Reset angle smoothing state
+        self.smoothed_angles = {'r': None, 'p': None, 'y': None}
     
     def update_loop(self):
         """Background thread that fetches data and updates buffers."""
@@ -360,27 +499,73 @@ class IMUVisualizerApp:
                 self.accel_y.append(data.get('ay', 0) * self.accel_scale)
                 self.accel_z.append(data.get('az', 0) * self.accel_scale)
                 
-                self.gyro_x.append(data.get('gx', 0))
-                self.gyro_y.append(data.get('gy', 0))
-                self.gyro_z.append(data.get('gz', 0))
+                self.gyro_x.append(data.get('gx', 0) * self.gyro_scale)
+                self.gyro_y.append(data.get('gy', 0) * self.gyro_scale)
+                self.gyro_z.append(data.get('gz', 0) * self.gyro_scale)
                 
-                self.angles_r.append(data.get('r', 0))
-                self.angles_p.append(data.get('p', 0))
-                self.angles_y.append(data.get('y', 0))
+                # Smooth angles to reduce noise and handle wrap-around
+                self.angles_r.append(self.smooth_angle(data.get('r', 0), 'r'))
+                self.angles_p.append(self.smooth_angle(data.get('p', 0), 'p'))
+                self.angles_y.append(self.smooth_angle(data.get('y', 0), 'y'))
                 
                 self.mag_x.append(data.get('mx', 0))
                 self.mag_y.append(data.get('my', 0))
                 self.mag_z.append(data.get('mz', 0))
                 
-                # Process data through each processor
+                # Process data through each processor with scaled values
+                scaled_data = {
+                    'ts': data.get('ts', 0),
+                    'ax': data.get('ax', 0) * self.accel_scale,
+                    'ay': data.get('ay', 0) * self.accel_scale,
+                    'az': data.get('az', 0) * self.accel_scale,
+                    'gx': data.get('gx', 0) * self.gyro_scale,
+                    'gy': data.get('gy', 0) * self.gyro_scale,
+                    'gz': data.get('gz', 0) * self.gyro_scale,
+                    'r': self.angles_r[-1] if self.angles_r else 0,
+                    'p': self.angles_p[-1] if self.angles_p else 0,
+                    'y': self.angles_y[-1] if self.angles_y else 0,
+                    'mx': data.get('mx', 0),
+                    'my': data.get('my', 0),
+                    'mz': data.get('mz', 0),
+                }
                 for idx, proc in enumerate(self.processors):
-                    processed = proc.process(data)
+                    processed = proc.process(scaled_data)
                     if processed:
-                        # For simplicity, show accelerometer from processed data
+                        # Processors return x, y, z directly - they choose what values to put there
                         self.processed_buffers[idx]['time'].append(self.sample_count)
-                        self.processed_buffers[idx]['x'].append(processed.get('ax', 0))
-                        self.processed_buffers[idx]['y'].append(processed.get('ay', 0))
-                        self.processed_buffers[idx]['z'].append(processed.get('az', 0))
+                        self.processed_buffers[idx]['x'].append(processed.get('x', 0))
+                        self.processed_buffers[idx]['y'].append(processed.get('y', 0))
+                        self.processed_buffers[idx]['z'].append(processed.get('z', 0))
+                
+                # Write to CSV if recording
+                if self.is_recording and self.csv_writer:
+                    current_time = datetime.now().strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3]  # ISO format with ms
+                    row = [
+                        current_time,
+                        scaled_data['ts'],
+                        self.sample_count,
+                        self.accel_x[-1], self.accel_y[-1], self.accel_z[-1],
+                        self.gyro_x[-1], self.gyro_y[-1], self.gyro_z[-1],
+                        self.angles_r[-1], self.angles_p[-1], self.angles_y[-1],
+                        self.mag_x[-1], self.mag_y[-1], self.mag_z[-1]
+                    ]
+                    
+                    # Add processor outputs
+                    for idx in range(len(self.processors)):
+                        if len(self.processed_buffers[idx]['x']) > 0:
+                            row.extend([
+                                self.processed_buffers[idx]['x'][-1],
+                                self.processed_buffers[idx]['y'][-1],
+                                self.processed_buffers[idx]['z'][-1]
+                            ])
+                        else:
+                            row.extend([0, 0, 0])
+                    
+                    try:
+                        self.csv_writer.writerow(row)
+                        self.csv_file.flush()  # Ensure data is written immediately
+                    except Exception as e:
+                        print(f"CSV write error: {e}")
     
     def render_loop(self):
         """Main render loop."""
@@ -418,7 +603,7 @@ class IMUVisualizerApp:
                     dpg.fit_axis_data("mag_x_axis")
                     dpg.fit_axis_data("mag_y_axis")
                 
-                # Update processed signal plots
+                # Update processed signal plots and display values
                 for idx, buf in enumerate(self.processed_buffers):
                     if len(buf['time']) > 0:
                         proc_time = list(buf['time'])
@@ -427,6 +612,15 @@ class IMUVisualizerApp:
                         dpg.set_value(f"proc{idx}_z_line", [proc_time, list(buf['z'])])
                         dpg.fit_axis_data(f"proc{idx}_x_axis")
                         dpg.fit_axis_data(f"proc{idx}_y_axis")
+                    
+                    # Update display values from processor
+                    if idx < len(self.processors):
+                        proc = self.processors[idx]
+                        if proc.display:
+                            display_text = "  |  ".join(f"{k}: {v}" for k, v in proc.display.items())
+                            dpg.set_value(f"proc{idx}_display", display_text)
+                        else:
+                            dpg.set_value(f"proc{idx}_display", "")
             
             dpg.render_dearpygui_frame()
             time.sleep(0.01)  # 100 FPS max, reduces CPU usage

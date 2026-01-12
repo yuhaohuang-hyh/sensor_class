@@ -2,9 +2,10 @@
 
 import sys
 import os
+import inspect
 import importlib.util
 from pathlib import Path
-from typing import Dict, Any, List, Callable, Optional
+from typing import Dict, Any, List, Callable, Optional, Union
 from collections import deque
 
 # Add backend directory to path for proper imports
@@ -26,6 +27,12 @@ class ProcessorInfo:
         self.description = description
         self.enabled = True
         self.history = deque(maxlen=500)  # Rolling buffer for history
+        self.state: Dict[str, Any] = {}  # Persistent state across calls
+        self.display: Dict[str, str] = {}  # Display values for UI (auto-converted to strings)
+        
+        # Check if function accepts 'state' parameter
+        sig = inspect.signature(func)
+        self.accepts_state = 'state' in sig.parameters
         
     def process(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
@@ -44,8 +51,18 @@ class ProcessorInfo:
             # Add current data to history
             self.history.append(data.copy())
             
-            # Call the processor function with data and history
-            result = self.func(data, list(self.history))
+            # Call the processor function with data, history, and optionally state
+            if self.accepts_state:
+                result = self.func(data, list(self.history), self.state)
+            else:
+                result = self.func(data, list(self.history))
+            
+            # Extract display dict if present, convert all values to strings
+            if result and 'display' in result:
+                display_data = result.pop('display')
+                if isinstance(display_data, dict):
+                    # Convert all values to strings for display
+                    self.display = {k: str(v) for k, v in display_data.items()}
             
             return result
         except Exception as e:
@@ -53,8 +70,10 @@ class ProcessorInfo:
             return None
     
     def clear_history(self):
-        """Clear the history buffer."""
+        """Clear the history buffer and reset state."""
         self.history.clear()
+        self.state.clear()
+        self.display.clear()
 
 
 def register_processor(name: str, description: str = ""):
@@ -62,17 +81,23 @@ def register_processor(name: str, description: str = ""):
     Decorator to register a signal processing function.
     
     The decorated function should have the signature:
-        def processor(data: dict, history: list) -> dict
+        def processor(data: dict, history: list, state: dict) -> dict
+    
+    The returned dict MUST contain 'x', 'y', 'z' keys with the values to plot.
+    Optionally include a 'display' dict with key-value pairs to show in UI.
     
     Args:
         name: Display name for the processor
         description: Optional description of what the processor does
         
     Example:
-        @register_processor("Low Pass Filter", "Simple moving average filter")
-        def lowpass_filter(data, history):
-            # Process data using history
-            return processed_data
+        @register_processor("Sample Counter", "Counts samples and displays count")
+        def sample_counter(data, history, state):
+            state['count'] = state.get('count', 0) + 1
+            return {
+                'x': data['ax'], 'y': data['ay'], 'z': data['az'],
+                'display': {'Samples': state['count']}
+            }
     """
     def decorator(func: Callable):
         processor = ProcessorInfo(name, func, description)

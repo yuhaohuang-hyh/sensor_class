@@ -74,6 +74,7 @@ bool start_camera() {
         execlp("rpicam-vid", "rpicam-vid",
                "-t", "0",                    // Run indefinitely
                "-n",                         // No preview
+               "--rotation", "180",          // Rotate 180 degrees (camera is mounted upside down)
                "--codec", "libav",           // Use libav codec
                "--libav-format", "h264",     // H.264 format
                "--width", "640",

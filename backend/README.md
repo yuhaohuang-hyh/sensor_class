@@ -39,10 +39,10 @@ python -m <module>.ui
 
 | Module | Command | Features | API Docs |
 |--------|---------|----------|----------|
-| **IMU** | `python -m imu.ui` | Plot Accel/Gyro/Mag/Orientation. | [Docs](imu/README.md) |
-| **Camera** | `python -m camera.ui` | H.264 Video Streaming (640x480 @ 15fps). | [Docs](camera/README.md) |
-| **Pose** | `python -m pose.ui` | Overlay 17-keypoint skeleton on video. | [Docs](pose/README.md) |
-| **Whisplay**| `python -m display.ui`| Control Screen, LEDs, and TTS. | [Docs](whisplay/README.md) |
+| **IMU** | `python -m imu.ui` | Plot Accel/Gyro/Mag/Orientation. | [Client API](imu/README.md) / [Processors](imu/processors/README.md) |
+| **Camera** | `python -m camera.ui` | H.264 Video Streaming (640x480 @ 15fps). | [Client API](camera/README.md) / [Processors](camera/processors/README.md) |
+| **Pose** | `python -m pose.ui` | Overlay 17-keypoint skeleton on video. | [Client API](pose/README.md) |
+| **Whisplay**| `python -m display.ui`| Control Screen, LEDs, and TTS. | [Client API](whisplay/README.md) |
 
 ---
 

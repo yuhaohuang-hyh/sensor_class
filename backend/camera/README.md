@@ -1,4 +1,4 @@
-> **[← Back to Main README](../../README.md)** | **[← Back to Backend Guide](../README.md)**
+> **[← Back to Backend Guide](../README.md)**
 
 # Camera Client API
 

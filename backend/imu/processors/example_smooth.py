@@ -47,12 +47,11 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
     # Track sample count using state
     state['count'] = state.get('count', 0) + 1
     
-    # Track zero crossings on ax (example of using state for analysis)
-    current_ax = data.get('ax', 0)
-    prev_ax = state.get('prev_ax', current_ax)
-    if (prev_ax < 0 and current_ax >= 0) or (prev_ax >= 0 and current_ax < 0):
-        state['zero_crossings'] = state.get('zero_crossings', 0) + 1
-    state['prev_ax'] = current_ax
+    # Track high activity areas (Magnitude > 1.5g)
+    # This shows how to use state to count events
+    accel_mag = (data.get('ax', 0)**2 + data.get('ay', 0)**2 + data.get('az', 0)**2)**0.5
+    if accel_mag > 1.5*10:
+        state['activity_count'] = state.get('activity_count', 0) + 1
     
     # If we don't have enough history yet, return current values
     if len(history) < window_size:
@@ -63,7 +62,7 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
             'display': {
                 'Samples': state['count'],
                 'Window': window_size, # fixed window size
-                'Zero Crossings (ax)': state.get('zero_crossings', 0)
+                'High Activity Count': state.get('activity_count', 0)
             }
         }
     
@@ -82,7 +81,7 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
         'display': {
             'Samples': state['count'],
             'Window': window_size, # fixed window size
-            'Zero Crossings (ax)': state.get('zero_crossings', 0)
+            'High Activity Count': state.get('activity_count', 0)
         }
     }
 

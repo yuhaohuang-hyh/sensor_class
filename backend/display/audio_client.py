@@ -48,10 +48,12 @@ class AudioClient:
     def _send_cmd(self, cmd):
         """Send command and return response"""
         cmd_name = cmd.get("cmd", "?")
-        print(f"[Audio] Sending: {cmd_name}")
+        msg = json.dumps(cmd) + "\n"
+        msg_bytes = msg.encode()
+        print(f"[Audio] Sending: {cmd_name} ({len(msg_bytes)} bytes)")
         try:
-            msg = json.dumps(cmd) + "\n"
-            self.sock.send(msg.encode())
+            self.sock.settimeout(30.0)  # Long timeout for large audio
+            self.sock.sendall(msg_bytes)  # sendall ensures all data is sent
             resp = self._read_response()
             print(f"[Audio] Response: {resp.get('ok', False)}")
             return resp

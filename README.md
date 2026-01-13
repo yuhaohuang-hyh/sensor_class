@@ -124,8 +124,42 @@ $ tar -xvf rpizero_sensingsystems_v<version>.tar.gz
 If the page does not open automatically, you can open the page manually by visiting `http://192.168.42.5:80` when connected to RPI hotspot
 
 
-# Contact
+# Documentation
 
-For a clean installation, please refer to [clean_install.md](clean_install.md).
+For detailed documentation on specific components, refer to the following:
+
+### Sensing (Raspberry Pi Side)
+
+These run on the Raspberry Pi and stream sensor data over TCP.
+
+- **[SenseHat C Setup](sensing/sensehat_c/README.md)** — Python environment setup, I2C configuration, and running individual sensing modules (temperature, pressure, IMU, color, ADC). Includes systemd service setup for the IMU server.
+
+- **[IMU TCP Server](sensing/sensehat_c/imu/lgpio/server/README.md)** — High-performance C-based TCP server that streams JSON-formatted IMU data (accelerometer, gyroscope, magnetometer, orientation) at 500-1000Hz.
+
+- **[Camera Server](sensing/picam3/server/README.md)** — Hardware-accelerated H.264 streaming server using libcamera. Always-running camera design at 640×480@15fps with simple START/STOP/DISCONNECT protocol.
+
+- **[Pose Estimation Server](sensing/picam3/pose/README.md)** — MoveNet Lightning pose estimation that detects 17 body keypoints. Includes live demo and TCP server (port 8766) that streams pose data as JSON.
+
+### Backend (Client Side)
+
+These run on your computer and connect to the Pi's servers to visualize and process sensor data.
+
+- **[IMU Client & UI](backend/README.md)** — Real-time IMU visualization using Dear PyGui. Thread-safe TCP client with modular signal processing framework for student assignments.
+
+- **[Camera Client](backend/camera/README.md)** — Camera streaming client with PyAV H.264 decoding. Includes Dear PyGui UI and vision processor framework for real-time frame analysis.
+
+- **[IMU Signal Processors](backend/imu/processors/README.md)** — Create custom signal filters that transform raw IMU data. Use the `@register_processor` decorator to add filters that return x, y, z values for plotting.
+
+- **[Camera Vision Processors](backend/camera/processors/README.md)** — Create custom vision processors (edge detection, motion detection, etc.) using the `@register_processor` decorator.
+
+- **[Pose Client](backend/pose/README.md)** — Client for receiving MoveNet pose keypoints. Same interface pattern as IMU and camera clients for easy integration.
+
+### Installation
+
+- **[clean_install.md](clean_install.md)** — Step-by-step guide for a fresh Raspberry Pi OS installation, USB gadget setup, network configuration, and repository cloning.
+
+---
+
+# Contact
 
 For any queries or help, you can contact me at [prasoonpatidar@cmu.edu](mailto:prasoonpatidar@cmu.edu) or create an issue in the repository. I will try to respond as soon as possible.

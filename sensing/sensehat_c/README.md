@@ -1,3 +1,5 @@
+> **[← Back to Main README](../../README.md)**
+
 # Setup Instructions for Sensehat C.
 
 For full setup instructions, please refer to the relevant sections of [clean_install_64bit.md](../../clean_install_64bit.md). Follow the steps there before we setup SenseHat C installation and configuration on your Raspberry Pi.

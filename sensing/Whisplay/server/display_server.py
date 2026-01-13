@@ -34,10 +34,29 @@ class DisplayServer:
         """Initialize display board (lazy, on first client connect)"""
         if self.board is None:
             print("Initializing WhisPlay board...")
-            self.board = WhisPlayBoard()
-            self.board.set_backlight(50)
-            self.board.set_rgb(0, 0, 0)  # Turn off RGB LED (inverted PWM)
-            print("Board ready")
+            try:
+                self.board = WhisPlayBoard()
+                self.board.set_backlight(50)
+                self.board.set_rgb(0, 0, 0)  # Turn off RGB LED
+                # Show startup message
+                self._show_startup_message()
+                print("Board ready")
+            except Exception as e:
+                print(f"FATAL: Failed to initialize board: {e}")
+                import sys
+                sys.exit(1)  # Exit so systemd can restart us
+
+    def _show_startup_message(self):
+        """Display startup message so user knows server is running"""
+        try:
+            self._render_text(
+                lines=["Whisplay", "Server Ready", "", "Waiting for", "connection..."],
+                font_size=24,
+                fg=0xFFFF,
+                bg=0x001F  # Blue background
+            )
+        except Exception as e:
+            print(f"Warning: Could not show startup message: {e}")
 
     def _send_event(self, event_type, state):
         """Push event to connected client"""

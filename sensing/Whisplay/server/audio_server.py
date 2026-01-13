@@ -38,8 +38,8 @@ class AudioServer:
 
     def _set_volume(self, value):
         """Set speaker volume (0-100)"""
-        # Convert 0-100 to hardware range (0-127), example uses 121 for max
-        hw_value = int(value * 127 / 100)
+        # Map 0-100% to hardware range 95-127 (below 95 is silent)
+        hw_value = 95 + int(value * 32 / 100)
         try:
             subprocess.run(
                 ["amixer", "-D", f"hw:{CARD_NAME}", "sset", "Speaker", str(hw_value)],
@@ -164,6 +164,18 @@ class AudioServer:
 
     def run(self):
         """Main server loop"""
+        # Verify audio card is available
+        try:
+            result = subprocess.run(
+                ["amixer", "-D", f"hw:{CARD_NAME}", "info"],
+                capture_output=True, check=True
+            )
+            print(f"Audio card {CARD_NAME} found")
+        except (FileNotFoundError, subprocess.CalledProcessError) as e:
+            print(f"FATAL: Audio card {CARD_NAME} not available: {e}")
+            import sys
+            sys.exit(1)
+
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server_sock.bind(("0.0.0.0", self.port))

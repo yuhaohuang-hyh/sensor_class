@@ -56,6 +56,14 @@ class CameraVisualizerApp:
         # Scale up the global font for better readability
         dpg.set_global_font_scale(1.3)
         
+        # Create a global theme for disabled button styling
+        with dpg.theme() as disabled_theme:
+            with dpg.theme_component(dpg.mvButton, enabled_state=False):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (80, 80, 80), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (128, 128, 128), category=dpg.mvThemeCat_Core)
+        dpg.bind_theme(disabled_theme)
         with dpg.window(label="Camera Visualizer", tag="main_window", no_close=True):
             # Control bar
             with dpg.group(horizontal=True):

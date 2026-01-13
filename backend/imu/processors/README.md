@@ -109,12 +109,20 @@ def my_filter(data, history, state):
     # Track max value ever seen
     state['max_ax'] = max(state.get('max_ax', 0), data.get('ax', 0))
     
-    # Track zero crossings
-    current = data.get('ax', 0)
-    prev = state.get('prev_ax', current)
-    if (prev < 0 and current >= 0) or (prev >= 0 and current < 0):
-        state['crossings'] = state.get('crossings', 0) + 1
-    state['prev_ax'] = current
+    # Activity Detection (Magnitude > 1.5g)
+    accel_mag = (data['ax']**2 + data['ay']**2 + data['az']**2)**0.5
+    if accel_mag > 1.5*10:
+        state['high_activity_count'] = state.get('high_activity_count', 0) + 1
+    
+    return {
+        'x': filter_output, 
+        'y': raw_value, 
+        'z': 0,
+        'display': {
+            'Filter': filter_output,
+            'High Activity Count': state.get('high_activity_count', 0)
+        }
+    }
 ```
 
 **Important**: State resets when you click **Stop** then **Start** in the UI.

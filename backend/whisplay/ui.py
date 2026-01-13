@@ -22,7 +22,7 @@ class WhisplayUI:
 
         self.root = tk.Tk()
         self.root.title(f"Whisplay Control - {host}")
-        self.root.geometry("550x600")
+        self.root.geometry("600x600")
 
         self._build_ui()
 
@@ -173,9 +173,12 @@ class WhisplayUI:
         if self.audio:
             self.audio.disconnect()
             self.audio = None
-        self.status_label.config(text="Disconnected")
-        self.connect_btn.config(text="Connect")
-        self._log("Disconnected")
+        try:
+            self.status_label.config(text="Disconnected")
+            self.connect_btn.config(text="Connect")
+            self._log("Disconnected")
+        except tk.TclError:
+            pass  # Window already destroyed
 
     def _fill(self, color):
         self.text_bg_color = color  # Remember for text background

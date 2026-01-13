@@ -98,7 +98,11 @@ Fields:
 - `mx`, `my`, `mz` - Magnetometer raw values (X, Y, Z)
 - `t` - Temperature (°C)
 
-## Example Client (Python)
+## Client Example (Python)
+
+For a robust thread-safe client and visualization UI, see the **[Backend README](../../../../../backend/README.md)**.
+
+Minimal example:
 
 ```python
 import socket

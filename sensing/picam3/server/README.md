@@ -144,7 +144,7 @@ OK
 
 ## Python Client
 
-See [backend/camera/](../../../backend/camera/) for the Python client implementation.
+See the **[Backend README](../../../backend/README.md)** for the Python client implementation and UI tools.
 
 ### Basic Usage
 

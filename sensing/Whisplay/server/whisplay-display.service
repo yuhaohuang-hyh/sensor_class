@@ -1,0 +1,15 @@
+[Unit]
+Description=Whisplay Display Server
+After=multi-user.target
+
+[Service]
+Type=idle
+User=root
+ExecStartPre=/bin/sleep 10
+ExecStart=/usr/bin/python3 /home/pi/rpi-zero-setup/sensing/Whisplay/server/display_server.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

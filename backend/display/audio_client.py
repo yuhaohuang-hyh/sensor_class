@@ -88,34 +88,53 @@ class AudioClient:
     def speak(self, text, rate=150):
         """
         Text-to-speech: convert text to audio locally and play on Pi.
-        Requires pyttsx3: pip install pyttsx3
+        Uses macOS 'say' command, or pyttsx3 on other platforms.
         """
-        try:
-            import pyttsx3
-        except ImportError:
-            raise RuntimeError("pyttsx3 not installed. Run: pip install pyttsx3")
-
-        # Generate WAV in memory
-        engine = pyttsx3.init()
-        engine.setProperty("rate", rate)
-
-        # Save to temp file (pyttsx3 doesn't support memory streams well)
         import tempfile
         import os
+        import subprocess
+        import platform
+
+        with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as f:
+            aiff_path = f.name
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-            temp_path = f.name
+            wav_path = f.name
 
         try:
-            engine.save_to_file(text, temp_path)
-            engine.runAndWait()
+            # On macOS, use 'say' command (more reliable)
+            if platform.system() == "Darwin":
+                print(f"[Audio] Using macOS 'say' for: '{text}'")
+                subprocess.run(["say", "-o", aiff_path, text], check=True)
+                aiff_size = os.path.getsize(aiff_path)
+                print(f"[Audio] Generated AIFF: {aiff_size} bytes")
 
-            with open(temp_path, "rb") as f:
-                wav_data = f.read()
+                # Convert AIFF to WAV
+                import soundfile as sf
+                data, sr = sf.read(aiff_path)
+                print(f"[Audio] Original sample rate: {sr}")
+                if len(data.shape) > 1:
+                    data = data.mean(axis=1)
+                # Keep original sample rate instead of resampling
+                sf.write(wav_path, data, sr, subtype='PCM_16')
+                print(f"[Audio] Converted WAV: {os.path.getsize(wav_path)} bytes @ {sr}Hz")
+
+                with open(wav_path, "rb") as f:
+                    wav_data = f.read()
+            else:
+                # On other platforms, use pyttsx3
+                import pyttsx3
+                engine = pyttsx3.init()
+                engine.setProperty("rate", rate)
+                engine.save_to_file(text, wav_path)
+                engine.runAndWait()
+                with open(wav_path, "rb") as f:
+                    wav_data = f.read()
 
             return self.play(wav_data)
         finally:
-            if os.path.exists(temp_path):
-                os.unlink(temp_path)
+            for path in [aiff_path, wav_path]:
+                if os.path.exists(path):
+                    os.unlink(path)
 
     def volume(self, value):
         """Set speaker volume (0-100)"""

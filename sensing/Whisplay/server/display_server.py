@@ -36,6 +36,7 @@ class DisplayServer:
             print("Initializing WhisPlay board...")
             self.board = WhisPlayBoard()
             self.board.set_backlight(50)
+            self.board.set_rgb(0, 0, 0)  # Turn off RGB LED (inverted PWM)
             print("Board ready")
 
     def _send_event(self, event_type, state):

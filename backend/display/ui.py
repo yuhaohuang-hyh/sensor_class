@@ -8,8 +8,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser
 import threading
 
-from display_client import DisplayClient
-from audio_client import AudioClient
+from .display_client import DisplayClient
+from .audio_client import AudioClient
 
 
 class WhisplayUI:
@@ -17,10 +17,12 @@ class WhisplayUI:
         self.host = host
         self.display = None
         self.audio = None
+        self.text_bg_color = 0x0000  # Track text background color
+        self.text_fg_color = 0xFFFF  # Track text foreground color (white)
 
         self.root = tk.Tk()
         self.root.title(f"Whisplay Control - {host}")
-        self.root.geometry("500x600")
+        self.root.geometry("550x600")
 
         self._build_ui()
 
@@ -29,11 +31,16 @@ class WhisplayUI:
         conn_frame = ttk.LabelFrame(self.root, text="Connection", padding=10)
         conn_frame.pack(fill="x", padx=10, pady=5)
 
-        self.status_label = ttk.Label(conn_frame, text="Disconnected")
-        self.status_label.pack(side="left")
+        ttk.Label(conn_frame, text="IP:").pack(side="left")
+        self.ip_entry = ttk.Entry(conn_frame, width=15)
+        self.ip_entry.pack(side="left", padx=5)
+        self.ip_entry.insert(0, self.host)
 
         self.connect_btn = ttk.Button(conn_frame, text="Connect", command=self._toggle_connect)
-        self.connect_btn.pack(side="right")
+        self.connect_btn.pack(side="left", padx=5)
+
+        self.status_label = ttk.Label(conn_frame, text="Disconnected")
+        self.status_label.pack(side="left", padx=10)
 
         # Display frame
         disp_frame = ttk.LabelFrame(self.root, text="Display", padding=10)
@@ -50,16 +57,26 @@ class WhisplayUI:
         ttk.Button(fill_row, text="Blue", command=lambda: self._fill(0x001F)).pack(side="left")
         ttk.Button(fill_row, text="Black", command=lambda: self._fill(0x0000)).pack(side="left")
 
-        # Text
+        # Text input row
         text_row = ttk.Frame(disp_frame)
         text_row.pack(fill="x", pady=2)
         ttk.Label(text_row, text="Text:").pack(side="left")
-        self.text_entry = ttk.Entry(text_row, width=25)
+        self.text_entry = ttk.Entry(text_row, width=30)
         self.text_entry.pack(side="left", padx=5)
         ttk.Label(text_row, text="Size:").pack(side="left")
         self.font_size_var = tk.IntVar(value=20)
         ttk.Spinbox(text_row, from_=8, to=72, width=4, textvariable=self.font_size_var).pack(side="left", padx=2)
-        ttk.Button(text_row, text="Write", command=self._write_text).pack(side="left", padx=5)
+
+        # Text color/write row
+        text_btn_row = ttk.Frame(disp_frame)
+        text_btn_row.pack(fill="x", pady=2)
+        self.fg_canvas = tk.Canvas(text_btn_row, width=16, height=16, bg="#FFFFFF", highlightthickness=1)
+        self.fg_canvas.pack(side="left", padx=2)
+        ttk.Button(text_btn_row, text="FG Color", command=self._pick_text_fg).pack(side="left", padx=2)
+        self.bg_canvas = tk.Canvas(text_btn_row, width=16, height=16, bg="#000000", highlightthickness=1)
+        self.bg_canvas.pack(side="left", padx=2)
+        ttk.Button(text_btn_row, text="BG Color", command=self._pick_text_bg).pack(side="left", padx=2)
+        ttk.Button(text_btn_row, text="Write", command=self._write_text).pack(side="left", padx=10)
 
         # Backlight
         bl_row = ttk.Frame(disp_frame)
@@ -132,16 +149,20 @@ class WhisplayUI:
             self._connect()
 
     def _connect(self):
+        host = self.ip_entry.get().strip()
+        if not host:
+            self._log("Error: IP address is empty")
+            return
         try:
-            self.display = DisplayClient(self.host).connect()
+            self.display = DisplayClient(host).connect()
             self.display.on_button_press(lambda: self.root.after(0, lambda: self._log("Button PRESSED")))
             self.display.on_button_release(lambda: self.root.after(0, lambda: self._log("Button RELEASED")))
 
-            self.audio = AudioClient(self.host).connect()
+            self.audio = AudioClient(host).connect()
 
             self.status_label.config(text="Connected")
             self.connect_btn.config(text="Disconnect")
-            self._log(f"Connected to {self.host}")
+            self._log(f"Connected to {host}")
         except Exception as e:
             self._log(f"Connection failed: {e}")
 
@@ -157,6 +178,7 @@ class WhisplayUI:
         self._log("Disconnected")
 
     def _fill(self, color):
+        self.text_bg_color = color  # Remember for text background
         if self.display:
             self.display.fill(color)
 
@@ -167,11 +189,27 @@ class WhisplayUI:
             rgb565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
             self._fill(rgb565)
 
+    def _pick_text_bg(self):
+        color = colorchooser.askcolor(title="Choose Text Background")
+        if color[0]:
+            r, g, b = [int(c) for c in color[0]]
+            self.text_bg_color = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+            self.bg_canvas.config(bg=color[1])
+
+    def _pick_text_fg(self):
+        color = colorchooser.askcolor(title="Choose Text Color")
+        if color[0]:
+            r, g, b = [int(c) for c in color[0]]
+            self.text_fg_color = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+            self.fg_canvas.config(bg=color[1])
+
     def _write_text(self):
         if self.display:
             text = self.text_entry.get()
+            # Convert literal \n to actual newlines
+            text = text.replace("\\n", "\n")
             font_size = self.font_size_var.get()
-            self.display.write(text, font_size=font_size)
+            self.display.write(text, font_size=font_size, fg=self.text_fg_color, bg=self.text_bg_color)
 
     def _set_backlight(self):
         if self.display:
@@ -206,6 +244,6 @@ class WhisplayUI:
 
 
 if __name__ == "__main__":
-    host = sys.argv[1] if len(sys.argv) > 1 else "raspberrypi.local"
+    host = sys.argv[1] if len(sys.argv) > 1 else "10.12.194.1"
     print(f"Connecting to {host}...")
     WhisplayUI(host).run()

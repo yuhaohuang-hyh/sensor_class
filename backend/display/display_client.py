@@ -58,9 +58,20 @@ class DisplayClient:
     def _send_cmd(self, cmd):
         """Send command and return response"""
         with self._lock:
-            msg = json.dumps(cmd) + "\n"
-            self.sock.send(msg.encode())
-            return self._read_response()
+            cmd_name = cmd.get("cmd", "?")
+            print(f"[Display] Sending: {cmd_name}")
+            try:
+                msg = json.dumps(cmd) + "\n"
+                self.sock.send(msg.encode())
+                resp = self._read_response()
+                print(f"[Display] Response: {resp.get('ok', False)}")
+                return resp
+            except socket.timeout:
+                print(f"[Display] Timeout on {cmd_name}")
+                return {"ok": False, "error": "timeout"}
+            except (ConnectionResetError, BrokenPipeError, OSError) as e:
+                print(f"[Display] Connection error: {e}")
+                return {"ok": False, "error": str(e)}
 
     def _read_response(self):
         """Read a single JSON response"""

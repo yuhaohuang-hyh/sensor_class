@@ -47,9 +47,20 @@ class AudioClient:
 
     def _send_cmd(self, cmd):
         """Send command and return response"""
-        msg = json.dumps(cmd) + "\n"
-        self.sock.send(msg.encode())
-        return self._read_response()
+        cmd_name = cmd.get("cmd", "?")
+        print(f"[Audio] Sending: {cmd_name}")
+        try:
+            msg = json.dumps(cmd) + "\n"
+            self.sock.send(msg.encode())
+            resp = self._read_response()
+            print(f"[Audio] Response: {resp.get('ok', False)}")
+            return resp
+        except socket.timeout:
+            print(f"[Audio] Timeout on {cmd_name}")
+            return {"ok": False, "error": "timeout"}
+        except (ConnectionResetError, BrokenPipeError, OSError) as e:
+            print(f"[Audio] Connection error: {e}")
+            return {"ok": False, "error": str(e)}
 
     def _read_response(self):
         """Read a single JSON response"""

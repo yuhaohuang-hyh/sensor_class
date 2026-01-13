@@ -38,15 +38,17 @@ class AudioServer:
 
     def _set_volume(self, value):
         """Set speaker volume (0-100)"""
-        # Convert 0-100 to hardware range (0-127)
+        # Convert 0-100 to hardware range (0-127), example uses 121 for max
         hw_value = int(value * 127 / 100)
         try:
             subprocess.run(
                 ["amixer", "-D", f"hw:{CARD_NAME}", "sset", "Speaker", str(hw_value)],
                 capture_output=True, check=False
             )
+            print(f"Volume set to {hw_value} (from {value}%)")
             return True
         except FileNotFoundError:
+            print("Error: amixer not found")
             return False
 
     def _play_wav(self, wav_data):
@@ -58,13 +60,17 @@ class AudioServer:
             f.write(wav_data)
             wav_path = f.name
 
+        print(f"Playing WAV: {len(wav_data)} bytes, file: {wav_path}")
+
         try:
             self.playback_proc = subprocess.Popen(
                 ["aplay", "-D", f"plughw:{CARD_NAME}", wav_path],
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
             )
+            # Don't wait, but log any immediate errors
             return True
         except FileNotFoundError:
+            print("Error: aplay not found")
             os.unlink(wav_path)
             return False
 

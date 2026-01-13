@@ -87,15 +87,15 @@ class WhisplayUI:
                                           command=lambda _: self._set_backlight())
         self.backlight_scale.pack(side="left", fill="x", expand=True, padx=5)
 
-        # RGB LED frame
-        rgb_frame = ttk.LabelFrame(self.root, text="RGB LED", padding=10)
+        # RGB LED frame (Note: R channel has hardware issue, only G/B work)
+        rgb_frame = ttk.LabelFrame(self.root, text="LED (G/B only)", padding=10)
         rgb_frame.pack(fill="x", padx=10, pady=5)
 
-        self.rgb_r = tk.IntVar(value=0)
+        self.rgb_r = tk.IntVar(value=0)  # Keep for API but don't show slider
         self.rgb_g = tk.IntVar(value=0)
         self.rgb_b = tk.IntVar(value=0)
 
-        for label, var in [("R", self.rgb_r), ("G", self.rgb_g), ("B", self.rgb_b)]:
+        for label, var in [("G", self.rgb_g), ("B", self.rgb_b)]:
             row = ttk.Frame(rgb_frame)
             row.pack(fill="x")
             ttk.Label(row, text=label, width=3).pack(side="left")

@@ -1,121 +1,57 @@
+> **[← Back to Main README](../../../README.md)**
+
 # Whisplay Server
 
 TCP servers for remote control of Whisplay display and audio.
 
-## Servers (Run on Raspberry Pi)
+**Features:**
+*   **Display Server (8767):** Controls LCD, RGB LED, Backlight, Button.
+*   **Audio Server (8768):** Plays WAV audio via WM8960.
 
-### Display Server (port 8767)
-Controls LCD display, RGB LED, backlight, and sends button events.
+## Installation & Running
 
+### 1. Manual Run
 ```bash
-python3 display_server.py [--port 8767]
+# Display
+python3 display_server.py --port 8767
+
+# Audio
+python3 audio_server.py --port 8768
 ```
 
-### Audio Server (port 8768)
-Plays WAV audio through WM8960 speaker.
-
-```bash
-python3 audio_server.py [--port 8768]
-```
-
-### Install as System Services (Auto-start)
-
+### 2. Auto-start (Systemd)
 To run servers automatically on boot:
 
 ```bash
-# Copy service files
+# Copy and enablement
 sudo cp display_server.service /etc/systemd/system/
 sudo cp audio_server.service /etc/systemd/system/
-
-# Enable and start services
 sudo systemctl daemon-reload
 sudo systemctl enable display_server audio_server
 sudo systemctl start display_server audio_server
-
-# Check status
-sudo systemctl status display_server audio_server
-
-# View logs
-journalctl -u display_server -f
-journalctl -u audio_server -f
 ```
 
-Services will auto-restart on failure.
+## Protocol (JSON over TCP)
 
-## Protocol
-
-Both servers use JSON over TCP. Send commands as JSON + newline, receive JSON response.
-
-### Display Commands
+### Display Commands (Port 8767)
 
 | Command | Example | Description |
 |---------|---------|-------------|
-| FILL | `{"cmd": "FILL", "color": 63488}` | Fill screen with RGB565 color |
-| WRITE | `{"cmd": "WRITE", "lines": ["Hello"], "font_size": 24, "fg": 65535, "bg": 0}` | Write text with font size, foreground and background colors |
-| IMAGE | `{"cmd": "IMAGE", "data": "<base64>"}` | Display RGB565 image (240x280) |
-| RGB | `{"cmd": "RGB", "r": 255, "g": 0, "b": 0}` | Set RGB LED (Note: R channel may not work on some boards) |
-| RGB_FADE | `{"cmd": "RGB_FADE", "r": 0, "g": 255, "b": 0, "duration": 100}` | Fade LED |
-| BACKLIGHT | `{"cmd": "BACKLIGHT", "value": 50}` | Set backlight (0-100) |
-| STATUS | `{"cmd": "STATUS"}` | Get status |
-| DISCONNECT | `{"cmd": "DISCONNECT"}` | Disconnect |
+| **FILL** | `{"cmd": "FILL", "color": 63488}` | Fill screen (RGB565) |
+| **WRITE** | `{"cmd": "WRITE", "lines": ["Hi"], ...}` | Draw text |
+| **IMAGE** | `{"cmd": "IMAGE", "data": "..."}` | Draw Base64 Image |
+| **RGB** | `{"cmd": "RGB", "r": 255, ...}` | Set LED Color |
 
-### Button Events (automatic)
-When connected, server pushes button events:
-```json
-{"event": "BUTTON", "state": "PRESSED", "ts": 1736735000000}
-{"event": "BUTTON", "state": "RELEASED", "ts": 1736735000100}
-```
+**Events:** Server sends `{"event": "BUTTON", "state": "PRESSED/RELEASED"}` on button action.
 
-### Audio Commands
+### Audio Commands (Port 8768)
 
 | Command | Example | Description |
 |---------|---------|-------------|
-| PLAY | `{"cmd": "PLAY", "data": "<base64>"}` | Play base64 WAV audio (16-bit PCM) |
-| VOLUME | `{"cmd": "VOLUME", "value": 80}` | Set volume (0-100, maps to hardware 95-127) |
-| STOP | `{"cmd": "STOP"}` | Stop playback |
-| STATUS | `{"cmd": "STATUS"}` | Get playback status |
-| DISCONNECT | `{"cmd": "DISCONNECT"}` | Disconnect |
+| **PLAY** | `{"cmd": "PLAY", "data": "..."}` | Play Base64 WAV |
+| **VOLUME**| `{"cmd": "VOLUME", "value": 80}` | Set volume (0-100) |
+| **STOP** | `{"cmd": "STOP"}` | Stop playback |
 
-## Client Library
+## Client Usage
 
-See `backend/display/` for Python client.
-
-### Requirements
-```bash
-pip install pyttsx3 soundfile  # For TTS
-```
-
-### Usage
-
-```python
-from display_client import DisplayClient
-from audio_client import AudioClient
-
-# Display
-with DisplayClient("raspberrypi.local") as display:
-    display.fill(0xF800)  # Red screen
-    display.write("Hello", font_size=24, fg=0xFFFF, bg=0x0000)  # White text on black
-    display.rgb(0, 255, 0)  # Green LED
-    display.backlight(80)
-    display.on_button_press(lambda: print("Pressed!"))
-
-# Audio
-with AudioClient("raspberrypi.local") as audio:
-    audio.speak("Hello world")  # TTS (macOS only via 'say' command)
-    audio.play_file("audio.wav")  # Play WAV file
-    audio.volume(80)
-```
-
-### Platform Notes
-
-- **TTS**: Uses macOS `say` command. Other platforms use pyttsx3 (experimental).
-- **WAV Playback**: Works on all platforms - converts and sends 16-bit PCM WAV to Pi.
-
-## Demo UI
-
-```bash
-cd backend
-python -m display.ui
-```
-
-Provides interactive controls for all display and audio features.
+For Python client code and a demo UI, please refer to the **[Backend README](../../../backend/README.md)**.

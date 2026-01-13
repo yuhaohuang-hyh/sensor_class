@@ -107,6 +107,9 @@ python3 download_model.py
 
 ## Client Example
 
+For a complete client implementation and visualization UI, see the **[Backend README](../../../backend/README.md)**.
+
+Below is a minimal example:
 ```python
 import socket
 import json

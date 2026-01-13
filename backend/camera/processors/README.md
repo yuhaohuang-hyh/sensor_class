@@ -1,3 +1,5 @@
+> **[← Back to Main README](../../../README.md)**
+
 # Camera Vision Processors
 
 This directory contains vision processing modules for real-time camera frame analysis. Processors are automatically discovered and loaded by the UI.

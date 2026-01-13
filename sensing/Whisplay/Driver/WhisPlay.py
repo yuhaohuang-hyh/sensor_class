@@ -37,9 +37,9 @@ class WhisPlayBoard:
         self._current_r = 0
         self._current_g = 0
         self._current_b = 0
-        self.red_pwm.start(0)
-        self.green_pwm.start(0)
-        self.blue_pwm.start(0)
+        self.red_pwm.start(100)   # Start with LED OFF (inverted: 100% duty = off)
+        self.green_pwm.start(100)
+        self.blue_pwm.start(100)
         self.backlight_pwm = None
 
         # 初始化按键

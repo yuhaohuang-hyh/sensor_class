@@ -117,43 +117,43 @@ class AudioServer:
         print(f"Client connected: {addr[0]}:{addr[1]}")
 
         client_sock.send(b'{"ok": true, "msg": "Audio server ready"}\n')
-        client_sock.settimeout(0.1)
+        # Use blocking mode - simpler and reliable for large data
+        client_sock.setblocking(True)
 
         buffer = ""
         try:
             while self.running:
-                try:
-                    data = client_sock.recv(1048576)  # 1MB for audio data
-                    if not data:
-                        print(f"Client {addr[0]} disconnected (connection closed)")
-                        break
+                # Block until data arrives (will be interrupted if socket closes)
+                data = client_sock.recv(1048576)
+                if not data:
+                    print(f"Client {addr[0]} disconnected")
+                    break
 
-                    buffer += data.decode()
+                buffer += data.decode()
 
-                    while "\n" in buffer:
-                        line, buffer = buffer.split("\n", 1)
-                        if not line.strip():
-                            continue
+                # Process complete JSON messages (newline-terminated)
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    if not line.strip():
+                        continue
 
-                        try:
-                            cmd = json.loads(line)
-                        except json.JSONDecodeError as e:
-                            resp = {"ok": False, "error": f"Invalid JSON: {e}"}
-                            client_sock.send((json.dumps(resp) + "\n").encode())
-                            continue
-
-                        resp = self._handle_command(cmd)
+                    try:
+                        cmd = json.loads(line)
+                    except json.JSONDecodeError as e:
+                        resp = {"ok": False, "error": f"Invalid JSON: {e}"}
                         client_sock.send((json.dumps(resp) + "\n").encode())
+                        continue
 
-                        if resp.get("disconnect"):
-                            print(f"Client {addr[0]} requested disconnect")
-                            return
+                    print(f"Command: {cmd.get('cmd', '?')}")
+                    resp = self._handle_command(cmd)
+                    client_sock.send((json.dumps(resp) + "\n").encode())
 
-                except socket.timeout:
-                    continue
+                    if resp.get("disconnect"):
+                        print(f"Client {addr[0]} requested disconnect")
+                        return
 
         except ConnectionResetError:
-            print(f"Client {addr[0]} disconnected (connection reset)")
+            print(f"Client {addr[0]} disconnected (reset)")
         except BrokenPipeError:
             print(f"Client {addr[0]} disconnected (broken pipe)")
         except Exception as e:

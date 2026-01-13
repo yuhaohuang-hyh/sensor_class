@@ -1,12 +1,12 @@
 [Unit]
 Description=Camera TCP Streaming Server
-After=network.target systemd-udev-settle.service
+After=multi-user.target
 
 [Service]
-Type=simple
+Type=idle
 User=root
 WorkingDirectory=/usr/local/bin
-ExecStartPre=/usr/local/bin/wait_for_camera.sh
+ExecStartPre=/bin/sleep 5
 ExecStart=/usr/local/bin/camera_server 8554
 Restart=always
 RestartSec=5

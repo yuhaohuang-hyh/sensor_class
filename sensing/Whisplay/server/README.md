@@ -24,20 +24,20 @@ To run servers automatically on boot:
 
 ```bash
 # Copy service files
-sudo cp whisplay-display.service /etc/systemd/system/
-sudo cp whisplay-audio.service /etc/systemd/system/
+sudo cp display_server.service /etc/systemd/system/
+sudo cp audio_server.service /etc/systemd/system/
 
 # Enable and start services
 sudo systemctl daemon-reload
-sudo systemctl enable whisplay-display whisplay-audio
-sudo systemctl start whisplay-display whisplay-audio
+sudo systemctl enable display_server audio_server
+sudo systemctl start display_server audio_server
 
 # Check status
-sudo systemctl status whisplay-display whisplay-audio
+sudo systemctl status display_server audio_server
 
 # View logs
-journalctl -u whisplay-display -f
-journalctl -u whisplay-audio -f
+journalctl -u display_server -f
+journalctl -u audio_server -f
 ```
 
 Services will auto-restart on failure.

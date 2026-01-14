@@ -56,7 +56,7 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
     # If we don't have enough history yet, return current values
     if len(history) < window_size:
         return {
-            'x': current_ax,
+            'x': data.get('ax', 0),
             'y': data.get('ay', 0),
             'z': data.get('az', 0),
             'display': {
@@ -95,7 +95,7 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
 # 2. Give your processor a unique name
 # 3. Add 'state' parameter to access persistent storage (resets on Start/Stop)
 # 4. Return a dict with 'x', 'y', 'z' keys - YOU choose what values to put there!
-# 5. Return a 'display' dict to show values in the UI (values must be str/int/float)
+# 5. Return a 'display' dict to show values in the UI
 # 6. You can use any input fields (ax, ay, az, gx, gy, gz, mx, my, mz, r, p, y, t)
 # 7. Test with small changes first!
 #

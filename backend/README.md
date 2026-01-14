@@ -18,7 +18,7 @@ This directory contains the Python client applications that run on your computer
 
 ## Universal UI Guide
 
-All client tools (`imu.ui`, `camera.ui`, `pose.ui`, `display.ui`) share a similar interface.
+All client tools (`imu.ui`, `camera.ui`, `pose.ui`, `whisplay.ui`) share a similar interface.
 
 ### Running a Tool
 Execute the module from the `backend` directory:
@@ -42,7 +42,7 @@ python -m <module>.ui
 | **IMU** | `python -m imu.ui` | Plot Accel/Gyro/Mag/Orientation. | [Client API](imu/README.md) / [Processors](imu/processors/README.md) |
 | **Camera** | `python -m camera.ui` | H.264 Video Streaming (640x480 @ 15fps). | [Client API](camera/README.md) / [Processors](camera/processors/README.md) |
 | **Pose** | `python -m pose.ui` | Overlay 17-keypoint skeleton on video. | [Client API](pose/README.md) |
-| **Whisplay**| `python -m display.ui`| Control Screen, LEDs, and TTS. | [Client API](whisplay/README.md) |
+| **Whisplay**| `python -m whisplay.ui`| Control Screen, LEDs, and TTS. | [Client API](whisplay/README.md) |
 
 ---
 

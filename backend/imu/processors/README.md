@@ -1,4 +1,4 @@
-> **[← Back to Main README](../../../README.md)**
+> **[← Back to Backend README](../../README.md)**
 
 # IMU Signal Processors - Student Assignment
 
@@ -85,7 +85,7 @@ return {
     'y': value_for_y_axis,  # Will be plotted as "Y" line  
     'z': value_for_z_axis,  # Will be plotted as "Z" line
     'display': {            # Optional: shown in UI above the plot
-        'Label': value      # Value must be str, int, or float
+        'Label': value      
     }
 }
 ```
@@ -142,7 +142,10 @@ return {
 }
 ```
 
-**Display notes**:\n- All values are automatically converted to strings\n- You can display any value - numbers, strings, even dicts for debugging!\n- Multiple key-value pairs are shown separated by `|`
+**Display notes**:
+- All values are automatically converted to strings
+- You can display any value - numbers, strings, even dicts for debugging!
+- Multiple key-value pairs are shown separated by `|`
 
 ## Input Data Format
 

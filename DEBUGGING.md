@@ -33,8 +33,8 @@ If you cannot connect to the Pi via USB (`ssh pi@10.12.194.1`), check these step
 
 ```bash
 # Manual assignment
-sudo ip addr add 10.12.194.2/24 dev usb0
-sudo ip link set usb0 up
+sudo ip addr add 10.12.194.2/24 dev <interface-name>
+sudo ip link set <interface-name> up
 ping 10.12.194.1
 ```
 

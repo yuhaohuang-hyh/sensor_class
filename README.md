@@ -49,7 +49,7 @@ The kit is configured to broadcast a configuration hotspot if it cannot connect 
 2.  On your phone or laptop, look for a WiFi network named **`RPI-Zero (<MAC_ADDRESS>)`**.
 3.  Connect to it. A captive portal should open (or visit `http://192.168.42.1`).
 4.  Select your local WiFi network and enter the password.
-5.  The Pi will reboot and join your WiFi.
+5.  The Pi will reset network settings and join your WiFi. If it fails to connect, it will revert to the configuration hotspot.
 
 Once connected to WiFi, you can SSH using the hostname:
 ```bash

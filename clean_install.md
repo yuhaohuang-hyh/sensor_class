@@ -80,15 +80,18 @@ sudo systemctl start setup_hostname.service
 ## Step 7: Hardware Setup
 
 ### Connecting the Boards
-> [!NOTE]
-> *Placeholder: Instructions for connecting the Whisplay HAT, Camera module, and Pi Zero.*
-> *Ensure ribbon cables are seated with the correct orientation (Blue side facing back).*
+
+To assemble the hardware stack, place the Raspberry Pi Zero onto an extra tall GPIO header and mount the SenseHAT on top, ensuring it is pushed down completely. Attach a standard Pi GPIO header to the remaining exposed pins and mount the Whisplay HAT on top of it. You may also use a case (link provided below) to help keep the Pi cool. Ensure all ribbon cables are seated with the correct orientation (Blue/Black side facing back).
+
+Connect the Camera Module 3 to the CSI port on the Pi Zero. Note that for the Pi Zero, you will need a specific camera cable where one side is narrower than the other. Gently lift the locking clip, insert the ribbon cable with the silver contacts facing the board, and press the clip down to secure it. Repeat the process on the camera module side, ensuring the cable is properly seated and not twisted.
 
 ### Purchase Links
-> [!NOTE]
-> *Placeholder: Links to purchase Pi Zero 2W, Whisplay HAT, Camera Module 3, etc.*
+- Pi Zero 2W: [Raspberry Pi](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/)
+- Whisplay HAT: [PiSugar](https://www.pisugar.com/products/whisplay-hat-for-pi-zero-2w-audio-display)
+- Camera Module 3: [Raspberry Pi](https://www.raspberrypi.com/products/camera-module-3/)
+- Pi Case: [GeekPi](https://www.amazon.com/Raspberry-iUniker-Aluminum-Passive-Adapter/dp/B09XK36QNB?sr=8-3)
 
----
+All the above components are available on amazon too, with multiple sellers. You should search to find best price for your region.
 
 ## Step 8: server Setup
 

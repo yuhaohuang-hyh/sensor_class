@@ -139,10 +139,10 @@ class PoseClient:
                 
                 # Start receiver thread
                 self._stop_event.clear()
+                self.streaming = True
                 self.receiver_thread = threading.Thread(target=self._receive_loop, daemon=True)
                 self.receiver_thread.start()
                 
-                self.streaming = True
                 print("Streaming started")
                 return True
                 

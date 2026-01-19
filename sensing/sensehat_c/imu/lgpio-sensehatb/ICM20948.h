@@ -144,5 +144,8 @@ void imuDataGet(IMU_ST_ANGLES_DATA *pstAngles,
 char I2C_ReadOneByte(char reg);
 void I2C_WriteOneByte(char reg, char val);
 
+#ifdef __cplusplus
+}
+#endif
 
 #endif 

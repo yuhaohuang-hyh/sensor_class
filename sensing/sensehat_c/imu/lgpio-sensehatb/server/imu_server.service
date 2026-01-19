@@ -1,0 +1,20 @@
+[Unit]
+Description=IMU TCP Streaming Server (SenseHat-B/ICM20948)
+After=network.target local-fs.target
+# Wait a bit for I2C hardware to be ready
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio-sensehatb
+# Add a small delay to ensure I2C is ready
+ExecStartPre=/bin/sleep 2
+ExecStart=/home/pi/rpi-zero-setup/sensing/sensehat_c/imu/lgpio-sensehatb/imu_server 8765
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

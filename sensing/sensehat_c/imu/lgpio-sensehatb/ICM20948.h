@@ -5,9 +5,12 @@
 #include <math.h>
 
 
+/* Only define bool/true/false for C, not C++ where they are built-in */
+#ifndef __cplusplus
 typedef unsigned char  bool;
 #define true 1
 #define false 0
+#endif
 /* define ICM-20948 Device I2C address*/
 #define I2C_ADD_ICM20948 0x68
 #define I2C_ADD_ICM20948_AK09916 0x0C

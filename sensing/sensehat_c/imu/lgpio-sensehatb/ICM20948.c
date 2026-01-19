@@ -210,12 +210,13 @@ void icm20948init(void)
 
   /* user bank 2 register */
   I2C_WriteOneByte( REG_ADD_REG_BANK_SEL, REG_VAL_REG_BANK_2);
-  I2C_WriteOneByte( REG_ADD_GYRO_SMPLRT_DIV, 0x07);
+  /* Sample rate divider = 0 for max rate (~1125Hz), use DLPCFG_2 for faster response */
+  I2C_WriteOneByte( REG_ADD_GYRO_SMPLRT_DIV, 0x00);
   I2C_WriteOneByte( REG_ADD_GYRO_CONFIG_1,   
-                  REG_VAL_BIT_GYRO_DLPCFG_6 | REG_VAL_BIT_GYRO_FS_1000DPS | REG_VAL_BIT_GYRO_DLPF);
-  I2C_WriteOneByte( REG_ADD_ACCEL_SMPLRT_DIV_2,  0x07);
+                  REG_VAL_BIT_GYRO_DLPCFG_2 | REG_VAL_BIT_GYRO_FS_1000DPS | REG_VAL_BIT_GYRO_DLPF);
+  I2C_WriteOneByte( REG_ADD_ACCEL_SMPLRT_DIV_2,  0x00);
   I2C_WriteOneByte( REG_ADD_ACCEL_CONFIG,
-                  REG_VAL_BIT_ACCEL_DLPCFG_6 | REG_VAL_BIT_ACCEL_FS_2g | REG_VAL_BIT_ACCEL_DLPF);
+                  REG_VAL_BIT_ACCEL_DLPCFG_2 | REG_VAL_BIT_ACCEL_FS_2g | REG_VAL_BIT_ACCEL_DLPF);
 
   /* user bank 0 register */
   I2C_WriteOneByte( REG_ADD_REG_BANK_SEL, REG_VAL_REG_BANK_0); 
@@ -249,13 +250,8 @@ bool icm20948Check(void)
 }
 void icm20948GyroRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
 {
-   unsigned char  u8Buf[6];
+    unsigned char  u8Buf[6];
     short int s16Buf[3] = {0}; 
-    unsigned char  i;
-    int s32OutBuf[3] = {0};
-    static ICM20948_ST_AVG_DATA sstAvgBuf[3];
-    static short int ss16c = 0;
-    ss16c++;
 
     u8Buf[0]=I2C_ReadOneByte(REG_ADD_GYRO_XOUT_L); 
     u8Buf[1]=I2C_ReadOneByte(REG_ADD_GYRO_XOUT_H);
@@ -269,13 +265,10 @@ void icm20948GyroRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
     u8Buf[1]=I2C_ReadOneByte(REG_ADD_GYRO_ZOUT_H);
     s16Buf[2]=  (u8Buf[1]<<8)|u8Buf[0];
 
-    for(i = 0; i < 3; i ++) 
-    {
-        icm20948CalAvgValue(&sstAvgBuf[i].u8Index, sstAvgBuf[i].s16AvgBuffer, s16Buf[i], s32OutBuf + i);
-    }
-    *ps16X = s32OutBuf[0] - gstGyroOffset.s16X;
-    *ps16Y = s32OutBuf[1] - gstGyroOffset.s16Y;
-    *ps16Z = s32OutBuf[2] - gstGyroOffset.s16Z;
+    /* Return raw values with offset subtraction (no averaging) */
+    *ps16X = s16Buf[0] - gstGyroOffset.s16X;
+    *ps16Y = s16Buf[1] - gstGyroOffset.s16Y;
+    *ps16Z = s16Buf[2] - gstGyroOffset.s16Z;
     
     return;
 }
@@ -283,9 +276,6 @@ void icm20948AccelRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
 {
     unsigned char  u8Buf[2];
     short int s16Buf[3] = {0}; 
-    unsigned char  i;
-    int s32OutBuf[3] = {0};
-    static ICM20948_ST_AVG_DATA sstAvgBuf[3];
 
     u8Buf[0]=I2C_ReadOneByte(REG_ADD_ACCEL_XOUT_L); 
     u8Buf[1]=I2C_ReadOneByte(REG_ADD_ACCEL_XOUT_H);
@@ -299,16 +289,12 @@ void icm20948AccelRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
     u8Buf[1]=I2C_ReadOneByte(REG_ADD_ACCEL_ZOUT_H);
     s16Buf[2]=  (u8Buf[1]<<8)|u8Buf[0];
 
-    for(i = 0; i < 3; i ++) 
-    {
-        icm20948CalAvgValue(&sstAvgBuf[i].u8Index, sstAvgBuf[i].s16AvgBuffer, s16Buf[i], s32OutBuf + i);
-    }
-    *ps16X = s32OutBuf[0];
-    *ps16Y = s32OutBuf[1];
-    *ps16Z = s32OutBuf[2];
+    /* Return raw values (no averaging) */
+    *ps16X = s16Buf[0];
+    *ps16Y = s16Buf[1];
+    *ps16Z = s16Buf[2];
   
     return;
-
 }
 void icm20948MagRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
 {
@@ -320,7 +306,7 @@ void icm20948MagRead(short int* ps16X, short int* ps16Y, short int* ps16Z)
     static ICM20948_ST_AVG_DATA sstAvgBuf[3];
     while( counter>0 )
     {
-        lguSleep(0.01);
+        lguSleep(0.001);  /* Reduced from 10ms to 1ms for faster polling */
         icm20948ReadSecondary( I2C_ADD_ICM20948_AK09916|I2C_ADD_ICM20948_AK09916_READ, 
                                     REG_ADD_MAG_ST2, 1, u8Data);
         

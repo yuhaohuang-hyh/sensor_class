@@ -10,25 +10,25 @@ If you cannot connect to the Pi via USB (`ssh pi@10.12.194.1`), check these step
 **Issue:** The Pi connects but does not appear as a network adapter, or appears as "USB Serial Device".
 **Fix:** You likely need to install the RNDIS driver manually.
 
+You can install RNDIS Driver from here: [RPI USB Gadget Releases](https://github.com/raspberrypi/rpi-usb-gadget/releases)
+
 1. Open **Device Manager**.
-2. Look for "USB Serial Device" (COM port) or "Unknown Device".
-3. Right-click → **Update driver** → **Browse my computer** → **Let me pick from a list**.
-4. Select **Network adapters** → **Microsoft** → **Remote NDIS Compatible Device**.
-    *   *Note: If "Microsoft" isn't listed, uncheck "Show compatible hardware".*
-5. Install and confirm. The device should now appear as a network adapter.
+2. Look for "Remote NDIS Network Device" in Network Adapters.
+3. Connect the device and ping `10.12.194.1` from power shell to check if it is working.
+
 
 ### macOS
-**Issue:** "RNDIS/Ethernet Gadget" shows "Not Connected" or has a self-assigned IP (169.254.x.x).
+**Issue:** "Raspberry Pi USB Gadget" shows "Not Connected" or has a self-assigned IP (169.254.x.x).
 **Fix:** Enable DHCP and check connection.
 
 1. Go to **System Settings** → **Network**.
-2. Find `RNDIS/Ethernet Gadget` or `USB Ethernet`.
+2. Find `Raspberry Pi USB Gadget` or `USB Ethernet`.
 3. Ensure "Configure IPv4" is set to **Using DHCP**.
-4. If it stays yellow/orange, that is fine as long as it gets an IP (usually `10.12.194.x` but might vary).
-5. Try pinging: `ping 10.12.194.1` or `ping raspberrypi.local`.
+4. If it stays yellow/orange, that is fine as long as it gets an IP (usually `10.12.194.x` but might vary). If it says self assigned IP, then try to remove the device and plug it in again after few seconds. This is a common issue with macOS, happens due to race condition between macOS and Pi's USB gadget driver.
+5. Try pinging: `ping 10.12.194.1`.
 
 ### Linux
-**Issue:** Interface `usb0` appears but no IP address.
+**Issue:** Interface `ens<x>` appears but no IP address.
 **Fix:** Manually assign IP or use NetworkManager.
 
 ```bash

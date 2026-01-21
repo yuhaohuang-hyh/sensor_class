@@ -4,15 +4,39 @@
 
 This directory contains the Python client applications that run on your computer (Mac/Windows/Linux) to interact with the Raspberry Pi sensing kit.
 
-## Quick Setup
+## Quick Setup (Mac/Linux)
 
-1.  **Install Dependencies**:
-    ```bash
-    cd backend
-    uv sync
-    source .venv/bin/activate  # Windows: .venv\Scripts\activate
-    ```
-2.  **Verify Connection**: Ensure you can `ping 10.12.194.1`.
+1. Install uv using curl
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+2.  **Install Dependencies**:
+```bash
+cd backend
+uv venv --python 3.10.17
+uv sync
+source .venv/bin/activate
+```
+3.  **Verify Connection**: Ensure you can `ping 10.12.194.1`.
+
+## Quick Setup (Windows)
+
+1. Install VSCode. 
+2. Open VSCode and open a terminal (use the command prompt instead of power shell for terminal)
+3. Install UV using winget
+
+```cmd
+winget install --id=astral-sh.uv  -e
+```
+4. Clone the repo and go to backend/ folder in repo.
+5. Create and activate virtual env.
+```cmd
+uv venv --python 3.10.17
+.venv\Scripts\activate
+uv sync
+```
+
+3.  **Verify Connection**: Ensure you can `ping 10.12.194.1`.
 
 ---
 

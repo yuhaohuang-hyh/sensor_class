@@ -97,6 +97,9 @@ class IMUVisualizerApp:
         # Theme references (initialized in setup_ui)
         self.light_theme = None
         self.dark_theme = None
+        
+        # Theme-adaptive colors
+        self.display_text_color = (30, 30, 30) if self.light_mode else (255, 255, 100)
     
     def smooth_angle(self, current: float, axis: str) -> float:
         """Smooth angle using exponential filter with circular interpolation."""
@@ -359,12 +362,12 @@ class IMUVisualizerApp:
         if self.update_thread:
             self.update_thread.join(timeout=2.0)
         
-        if self.client.stop():
-            dpg.set_value("status_text", "Stopped")
-            dpg.configure_item("status_indicator", color=(255, 255, 0))
-            dpg.configure_item("btn_start", enabled=True)
-            dpg.configure_item("btn_stop", enabled=False)
-            dpg.configure_item("btn_record", enabled=False)
+        self.client.stop()  # Try to stop, but update UI regardless
+        dpg.set_value("status_text", "Stopped")
+        dpg.configure_item("status_indicator", color=(255, 255, 0))
+        dpg.configure_item("btn_start", enabled=True)
+        dpg.configure_item("btn_stop", enabled=False)
+        dpg.configure_item("btn_record", enabled=False)
     
     def on_disconnect(self):
         """Handle disconnect button click."""
@@ -479,7 +482,7 @@ class IMUVisualizerApp:
                             dpg.add_text(f"Description: {proc.description}", color=(150, 150, 255))
                         
                         # Display text for processor output values (updated in render loop)
-                        dpg.add_text("", tag=f"proc{idx}_display", color=(255, 255, 100))
+                        dpg.add_text("", tag=f"proc{idx}_display", color=self.display_text_color)
                         
                         with dpg.plot(label=proc.name, width=-1, height=300):
                             dpg.add_plot_legend()

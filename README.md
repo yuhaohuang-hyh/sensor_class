@@ -26,7 +26,9 @@ This method allows you to connect to the Pi using a single USB cable, without ne
 1.  Connect the micro-USB cable to the **USB port** (the one closer to the center, NOT the PWR port).
 2.  Connect the other end to your computer.
 3.  Wait ~60 seconds for the device to boot (Green LED should be solid or flickering).
-4.  Your computer should detect a new network interface (`RNDIS/Ethernet Gadget` on Mac/Linux, `Remote NDIS` on Windows).
+4.  Your computer should detect a new network interface (`Raspberry Pi USB Gadget` on Mac, `enp<x>` on Linux, `Remote NDIS Network Device` on Windows).
+
+**[For detailed instructions on Linux/Windows, see DEBUGGING.md.](DEBUGGING.md)**
 
 ### SSH Connection
 Open your terminal (PowerShell on Windows) and run:
@@ -39,6 +41,7 @@ ssh pi@10.12.194.1
 > **Having trouble?**
 > *   Windows users often need to install a driver.
 > *   Mac users might need to check Network settings.
+> *   Linux users might need to assign IP manually.
 > *   **See [DEBUGGING.md](DEBUGGING.md) for detailed troubleshooting steps.**
 
 ## 3. Connect to WiFi

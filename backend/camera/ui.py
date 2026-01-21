@@ -8,6 +8,7 @@ backend_dir = Path(__file__).parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
+import argparse
 import dearpygui.dearpygui as dpg
 import threading
 import time
@@ -22,10 +23,13 @@ from camera.processor import discover_processors, get_processors, clear_all_hist
 class CameraVisualizerApp:
     """Main application class for camera frame visualization."""
     
-    def __init__(self):
+    def __init__(self, light_mode: bool = False):
         self.client = CameraClient(buffer_size=10)  # Small buffer for low latency
         self.running = False
         self.update_thread: Optional[threading.Thread] = None
+        
+        # Theme mode (set at startup, not changeable at runtime)
+        self.light_mode = light_mode
         
         # Current frames
         self.current_frame: Optional[np.ndarray] = None
@@ -48,6 +52,10 @@ class CameraVisualizerApp:
         self.fps_last_time = time.time()
         self.fps_display = 0.0
         
+        # Theme references
+        self.dark_theme = None
+        self.light_theme = None
+        
     def setup_ui(self):
         """Create the Dear PyGui UI."""
         dpg.create_context()
@@ -56,14 +64,67 @@ class CameraVisualizerApp:
         # Scale up the global font for better readability
         dpg.set_global_font_scale(1.3)
         
-        # Create a global theme for disabled button styling
-        with dpg.theme() as disabled_theme:
+        # Create dark theme (default styling with disabled button support)
+        with dpg.theme() as self.dark_theme:
             with dpg.theme_component(dpg.mvButton, enabled_state=False):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (80, 80, 80), category=dpg.mvThemeCat_Core)
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (80, 80, 80), category=dpg.mvThemeCat_Core)
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (80, 80, 80), category=dpg.mvThemeCat_Core)
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (128, 128, 128), category=dpg.mvThemeCat_Core)
-        dpg.bind_theme(disabled_theme)
+        
+        # Create light theme for presentations (high contrast on projectors)
+        with dpg.theme() as self.light_theme:
+            with dpg.theme_component(dpg.mvAll):
+                # Window backgrounds - clean white/light gray
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (250, 250, 250), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (255, 255, 255), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (255, 255, 255), category=dpg.mvThemeCat_Core)
+                
+                # Frame backgrounds (input fields, etc)
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (225, 225, 225), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgHovered, (200, 200, 200), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgActive, (180, 180, 180), category=dpg.mvThemeCat_Core)
+                
+                # Text - dark for contrast
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (15, 15, 15), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (120, 120, 120), category=dpg.mvThemeCat_Core)
+                
+                # Title bar
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (220, 220, 220), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (200, 200, 200), category=dpg.mvThemeCat_Core)
+                
+                # Buttons - blue accent
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (50, 120, 220), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (70, 140, 240), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (40, 100, 200), category=dpg.mvThemeCat_Core)
+                
+                # Headers (collapsing headers)
+                dpg.add_theme_color(dpg.mvThemeCol_Header, (180, 200, 230), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_HeaderHovered, (160, 185, 220), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_HeaderActive, (140, 170, 210), category=dpg.mvThemeCat_Core)
+                
+                # Separator and borders
+                dpg.add_theme_color(dpg.mvThemeCol_Separator, (180, 180, 180), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (180, 180, 180), category=dpg.mvThemeCat_Core)
+                
+                # Scrollbar
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarBg, (240, 240, 240), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrab, (180, 180, 180), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabHovered, (160, 160, 160), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabActive, (140, 140, 140), category=dpg.mvThemeCat_Core)
+            
+            # Disabled button in light theme
+            with dpg.theme_component(dpg.mvButton, enabled_state=False):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (200, 200, 200), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (200, 200, 200), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (200, 200, 200), category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (140, 140, 140), category=dpg.mvThemeCat_Core)
+        
+        # Apply theme based on mode
+        if self.light_mode:
+            dpg.bind_theme(self.light_theme)
+        else:
+            dpg.bind_theme(self.dark_theme)
         with dpg.window(label="Camera Visualizer", tag="main_window", no_close=True):
             # Control bar
             with dpg.group(horizontal=True):
@@ -334,7 +395,12 @@ class CameraVisualizerApp:
 
 def main():
     """Entry point for the UI application."""
-    app = CameraVisualizerApp()
+    parser = argparse.ArgumentParser(description="Camera Visualizer")
+    parser.add_argument("--light", action="store_true", 
+                        help="Start in light mode (better for projectors/presentations)")
+    args = parser.parse_args()
+    
+    app = CameraVisualizerApp(light_mode=args.light)
     app.run()
 
 

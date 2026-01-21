@@ -16,7 +16,7 @@ This directory contains signal processing functions that transform raw IMU data 
 
 ### Step 1: Create a new Python file
 
-Create a new file in this directory, e.g., `my_filter.py`
+Create a new file in this directory, e.g., `my_filter.py`, or continue adding into `example_smooth.py`.
 
 ### Step 2: Import the decorator
 
@@ -215,5 +215,5 @@ If the streaming does not start
 3. Make small modifications to the example
 4. Check for error messages in the terminal where you ran the UI
 
-Good luck with your signal processing assignment! 🚀
+>Good luck with your signal processing assignment. :)
 

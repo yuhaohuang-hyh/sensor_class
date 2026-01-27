@@ -4,9 +4,26 @@ import socket
 import threading
 import queue
 import time
+import sys
+import os
 import av
 import numpy as np
 from typing import Optional, Callable, Tuple
+from contextlib import contextmanager
+
+# Suppress verbose ffmpeg/libav warnings
+av.logging.set_level(av.logging.FATAL)
+
+@contextmanager
+def suppress_stderr():
+    """Context manager to suppress stderr output."""
+    old_stderr = sys.stderr
+    sys.stderr = open(os.devnull, 'w')
+    try:
+        yield
+    finally:
+        sys.stderr.close()
+        sys.stderr = old_stderr
 
 class CameraClient:
     """Thread-safe TCP client for connecting to camera server and streaming H.264 video."""
@@ -268,8 +285,9 @@ class CameraClient:
                 # PyAV will handle NAL unit parsing internally
                 try:
                     packet = av.Packet(data)
-                    frames = self.decoder.decode(packet)
-                    
+                    with suppress_stderr():
+                        frames = self.decoder.decode(packet)
+
                     for av_frame in frames:
                         frame_count += 1
                         if frame_count == 1:

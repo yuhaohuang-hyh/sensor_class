@@ -66,6 +66,61 @@ def extract_features(keypoints_list):
     return features
 
 
+def predict_gesture(keypoints_list, model_path):
+    """
+    Predict gesture from a sequence of keypoints.
+
+    Args:
+        keypoints_list: List of keypoint arrays from multiple frames.
+                        Each element is a (17, 3) array of [x, y, confidence].
+        model_path: Path to the trained model file (.joblib)
+
+    Returns:
+        tuple: (predicted_label, confidence) where:
+            - predicted_label: String name of the predicted gesture (e.g., "jumping_jack")
+            - confidence: Float between 0 and 1 indicating prediction confidence
+
+    Returns (None, 0.0) if prediction fails.
+
+    Example usage:
+        label, conf = predict_gesture(keypoints, "./gesture_model.joblib")
+        print(f"Predicted: {label} ({conf:.0%})")
+
+    TODO: You can extend this function to also trigger actions like:
+        - Sending results to the display (whisplay.display_client)
+        - Playing audio feedback (whisplay.audio_client)
+    """
+    import joblib
+    from pathlib import Path
+
+    model_path = Path(model_path)
+
+    # Check model exists
+    if not model_path.exists():
+        print(f"Model not found: {model_path}")
+        return None, 0.0
+
+    # Check we have enough keypoints
+    if len(keypoints_list) < 10:
+        print("Not enough keypoints for prediction")
+        return None, 0.0
+
+    # Extract features and predict
+    features = extract_features(keypoints_list)
+    features_array = np.array(features).reshape(1, -1)
+
+    model = joblib.load(model_path)
+    prediction = model.predict(features_array)[0]
+
+    # Get confidence if available
+    if hasattr(model, 'predict_proba'):
+        confidence = float(max(model.predict_proba(features_array)[0]))
+    else:
+        confidence = 1.0
+
+    return prediction, confidence
+
+
 @register_processor(
     name="Pose Estimation",
     description="YOLO pose estimation with skeleton overlay"

@@ -531,7 +531,7 @@ class CameraVisualizerApp:
             import joblib
             from camera.processors.gesture_classifier import extract_features
             model = joblib.load(model_path)
-            features = extract_features(self.predict_keypoints).reshape(1, -1)
+            features = np.array(extract_features(self.predict_keypoints)).reshape(1, -1)
             prediction = model.predict(features)[0]
             confidence = max(model.predict_proba(features)[0]) if hasattr(model, 'predict_proba') else 1.0
             dpg.set_value("predict_status", "Done!")

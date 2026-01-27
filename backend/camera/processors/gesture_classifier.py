@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 from camera.processor import register_processor
 
+
 # COCO Keypoint indices - use these to access specific body parts
 NOSE = 0              # Face
 LEFT_EYE, RIGHT_EYE = 1, 2

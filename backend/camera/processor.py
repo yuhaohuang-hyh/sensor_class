@@ -16,11 +16,11 @@ if str(backend_dir) not in sys.path:
 
 class VisionProcessor:
     """Wrapper class for a vision processing function."""
-    
+
     def __init__(self, func: Callable, name: str, description: str = ""):
         """
         Initialize a vision processor.
-        
+
         Args:
             func: Processing function that takes a frame (numpy array) and returns processed frame
             name: Name of the processor
@@ -32,20 +32,21 @@ class VisionProcessor:
         self.history = []  # Can store processing state if needed
         self.state = {}  # Persistent state across calls
         self.display = {}  # Display values for UI (auto-converted to strings)
-    
+        self.keypoints = None  # Raw keypoints from pose estimation (if available)
+
     def process(self, frame: np.ndarray) -> Optional[np.ndarray]:
         """
         Process a camera frame.
-        
+
         Args:
             frame: Input frame as numpy array (H, W, 3) in BGR format
-            
+
         Returns:
             Processed frame as numpy array or None if processing failed
         """
         try:
             result = self.func(frame, self.history, self.state)
-            
+
             # If result is a tuple/dict with display info, extract it
             if isinstance(result, dict) and 'frame' in result:
                 # Extract display dict if present, convert all values to strings
@@ -54,9 +55,15 @@ class VisionProcessor:
                     if isinstance(display_data, dict):
                         # Convert all values to strings for display
                         self.display = {k: str(v) for k, v in display_data.items()}
+                # Extract keypoints if present (for gesture recording)
+                if 'keypoints' in result:
+                    self.keypoints = result['keypoints']
+                else:
+                    self.keypoints = None
                 return result['frame']
             else:
                 # Legacy support: processor returns just the frame
+                self.keypoints = None
                 return result
         except Exception as e:
             print(f"Error in processor '{self.name}': {e}")

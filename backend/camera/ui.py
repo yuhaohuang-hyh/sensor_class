@@ -14,50 +14,71 @@ import threading
 import time
 import numpy as np
 import cv2
+import csv
 from typing import Optional
+from datetime import datetime
 
 from camera.client import CameraClient
 from camera.processor import discover_processors, get_processors, clear_all_history
 
+# Gesture constants
+GESTURE_LABELS = ["standing", "jumping_jack", "squat", "lunge", "arms_overhead"]
+SAMPLE_DURATION = 4.0  # seconds
+COUNTDOWN_DURATION = 3  # seconds before recording/prediction starts
+
 
 class CameraVisualizerApp:
     """Main application class for camera frame visualization."""
-    
+
     def __init__(self, light_mode: bool = False):
         self.client = CameraClient(buffer_size=10)  # Small buffer for low latency
         self.running = False
         self.update_thread: Optional[threading.Thread] = None
-        
+
         # Theme mode (set at startup, not changeable at runtime)
         self.light_mode = light_mode
-        
+
         # Current frames
         self.current_frame: Optional[np.ndarray] = None
         self.processed_frames = []  # One per processor
-        
+
         # Texture data for DearPyGUI (need to keep references)
         self.raw_texture_data = None
         self.processed_texture_data = []
-        
+
         # Display size
         self.display_width = 640
         self.display_height = 480
-        
+
         # Discover and load processors
         discover_processors()
         self.processors = get_processors()
-        
+
         # FPS tracking
         self.fps_counter = 0
         self.fps_last_time = time.time()
         self.fps_display = 0.0
-        
+
         # Theme references
         self.dark_theme = None
         self.light_theme = None
-        
+
         # Theme-adaptive colors
         self.display_text_color = (30, 30, 30) if self.light_mode else (255, 255, 100)
+
+        # Gesture recording state
+        self.recording_state = "idle"  # idle, countdown, recording
+        self.recording_start_time = 0
+        self.countdown_start_time = 0
+        self.recorded_keypoints = []
+        self.recorded_frames = []
+        self.recording_timestamps = []
+
+        # Gesture prediction state
+        self.predict_state = "idle"  # idle, countdown, recording
+        self.predict_start_time = 0
+        self.predict_countdown_start = 0
+        self.predict_keypoints = []
         
     def setup_ui(self):
         """Create the Dear PyGui UI."""
@@ -170,7 +191,39 @@ class CameraVisualizerApp:
                 dpg.add_image("raw_texture", width=self.display_width, height=self.display_height)
             
             dpg.add_separator()
-            
+
+            # Gesture Tools Section (Recording & Prediction side by side)
+            with dpg.collapsing_header(label="Gesture Tools", default_open=False):
+                with dpg.group(horizontal=True):
+                    # Left: Recording
+                    with dpg.child_window(width=350, height=180):
+                        dpg.add_text("Data Recording", color=(150, 200, 255))
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Gesture:")
+                            dpg.add_combo(GESTURE_LABELS, default_value=GESTURE_LABELS[0],
+                                          tag="gesture_label", width=120)
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Output:")
+                            dpg.add_input_text(tag="gesture_output_dir",
+                                               default_value="./gesture_data", width=180)
+                        dpg.add_button(label="Start Recording", tag="btn_record",
+                                       callback=self.on_start_recording)
+                        dpg.add_progress_bar(tag="recording_progress", default_value=0.0, width=300)
+                        dpg.add_text("Ready to record", tag="recording_status")
+
+                    # Right: Prediction
+                    with dpg.child_window(width=350, height=180):
+                        dpg.add_text("Prediction", color=(150, 255, 150))
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Model:")
+                            dpg.add_input_text(tag="model_path", default_value="./gesture_model.joblib", width=200)
+                        dpg.add_button(label="Predict Gesture", tag="btn_predict", callback=self.on_start_predict)
+                        dpg.add_progress_bar(tag="predict_progress", default_value=0.0, width=300)
+                        dpg.add_text("Ready to predict", tag="predict_status")
+                        dpg.add_text("", tag="predict_result", color=(0, 255, 0))
+
+            dpg.add_separator()
+
             # Processed Frames Container
             with dpg.group(tag="processed_frames_container"):
                 self.build_processed_panes()
@@ -313,7 +366,181 @@ class CameraVisualizerApp:
         self.build_processed_panes()
 
         print(f"Loaded {len(self.processors)} processor(s)")
-    
+
+    def on_start_recording(self):
+        """Start gesture recording with countdown."""
+        if not self.running:
+            dpg.set_value("recording_status", "Error: Start streaming first!")
+            return
+
+        if self.recording_state != "idle":
+            return
+
+        self.recording_state = "countdown"
+        self.countdown_start_time = time.time()
+        self.recorded_keypoints = []
+        self.recorded_frames = []
+        self.recording_timestamps = []
+        dpg.configure_item("btn_record", enabled=False)
+
+    def _get_pose_processor(self):
+        """Find a processor that provides keypoints, return (index, processor)."""
+        for idx, proc in enumerate(self.processors):
+            if proc.keypoints is not None:
+                return idx, proc
+        return -1, None
+
+    def _save_recording(self):
+        """Save recorded data to files."""
+        label = dpg.get_value("gesture_label")
+        output_dir = Path(dpg.get_value("gesture_output_dir"))
+        label_dir = output_dir / label
+        label_dir.mkdir(parents=True, exist_ok=True)
+
+        # Find next sample number
+        existing = list(label_dir.glob(f"{label}_*_keypoints.csv"))
+        sample_num = len(existing) + 1
+        base_name = f"{label}_{sample_num:03d}"
+
+        # Save keypoints CSV
+        csv_path = label_dir / f"{base_name}_keypoints.csv"
+        with open(csv_path, 'w', newline='') as f:
+            writer = csv.writer(f)
+            # Header: frame_idx, timestamp_ms, person_idx, kp0_x, kp0_y, kp0_conf, ...
+            header = ['frame_idx', 'timestamp_ms', 'person_idx']
+            for i in range(17):
+                header.extend([f'kp{i}_x', f'kp{i}_y', f'kp{i}_conf'])
+            writer.writerow(header)
+
+            for frame_idx, (timestamp, kpts_list) in enumerate(zip(self.recording_timestamps, self.recorded_keypoints)):
+                for person_idx, kpts in enumerate(kpts_list):
+                    row = [frame_idx, int(timestamp * 1000), person_idx]
+                    for kpt in kpts:
+                        row.extend([float(kpt[0]), float(kpt[1]), float(kpt[2])])
+                    writer.writerow(row)
+
+        # Save video
+        if self.recorded_frames:
+            video_path = label_dir / f"{base_name}_video.mp4"
+            h, w = self.recorded_frames[0].shape[:2]
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            out = cv2.VideoWriter(str(video_path), fourcc, 15, (w, h))
+            for frame in self.recorded_frames:
+                out.write(frame)
+            out.release()
+
+        # Update metadata
+        metadata_path = output_dir / "metadata.csv"
+        write_header = not metadata_path.exists()
+        with open(metadata_path, 'a', newline='') as f:
+            writer = csv.writer(f)
+            if write_header:
+                writer.writerow(['sample_name', 'label', 'num_frames', 'timestamp'])
+            writer.writerow([base_name, label, len(self.recorded_frames),
+                             datetime.now().isoformat()])
+
+        return base_name
+
+    def _update_recording_state(self):
+        """Update recording state machine (called from render loop)."""
+        if self.recording_state == "countdown":
+            elapsed = time.time() - self.countdown_start_time
+            remaining = COUNTDOWN_DURATION - elapsed
+            if remaining > 0:
+                dpg.set_value("recording_status", f"Get ready... {int(remaining) + 1}")
+                dpg.set_value("recording_progress", elapsed / COUNTDOWN_DURATION * 0.1)
+            else:
+                self.recording_state = "recording"
+                self.recording_start_time = time.time()
+
+        elif self.recording_state == "recording":
+            elapsed = time.time() - self.recording_start_time
+            progress = min(elapsed / SAMPLE_DURATION, 1.0)
+            dpg.set_value("recording_status", f"Recording... {elapsed:.1f}s / {SAMPLE_DURATION}s")
+            dpg.set_value("recording_progress", 0.1 + progress * 0.9)
+
+            # Collect data from pose processor
+            proc_idx, proc = self._get_pose_processor()
+            if proc and proc.keypoints:
+                self.recorded_keypoints.append(proc.keypoints)
+                self.recording_timestamps.append(elapsed)
+                # Save processed frame with keypoint overlay
+                if proc_idx < len(self.processed_frames):
+                    self.recorded_frames.append(self.processed_frames[proc_idx].copy())
+
+            if elapsed >= SAMPLE_DURATION:
+                sample_name = self._save_recording()
+                dpg.set_value("recording_status", f"Saved: {sample_name}")
+                dpg.set_value("recording_progress", 1.0)
+                self.recording_state = "idle"
+                dpg.configure_item("btn_record", enabled=True)
+
+    def on_start_predict(self):
+        """Start gesture prediction with countdown."""
+        if not self.running:
+            dpg.set_value("predict_status", "Error: Start streaming first!")
+            return
+        if self.predict_state != "idle":
+            return
+
+        self.predict_state = "countdown"
+        self.predict_countdown_start = time.time()
+        self.predict_keypoints = []
+        dpg.set_value("predict_result", "")
+        dpg.configure_item("btn_predict", enabled=False)
+
+    def _update_predict_state(self):
+        """Update prediction state machine."""
+        if self.predict_state == "countdown":
+            elapsed = time.time() - self.predict_countdown_start
+            remaining = COUNTDOWN_DURATION - elapsed
+            if remaining > 0:
+                dpg.set_value("predict_status", f"Get ready... {int(remaining) + 1}")
+                dpg.set_value("predict_progress", elapsed / COUNTDOWN_DURATION * 0.1)
+            else:
+                self.predict_state = "recording"
+                self.predict_start_time = time.time()
+
+        elif self.predict_state == "recording":
+            elapsed = time.time() - self.predict_start_time
+            progress = min(elapsed / SAMPLE_DURATION, 1.0)
+            dpg.set_value("predict_status", f"Recording... {elapsed:.1f}s / {SAMPLE_DURATION}s")
+            dpg.set_value("predict_progress", 0.1 + progress * 0.8)
+
+            # Collect keypoints
+            _, proc = self._get_pose_processor()
+            if proc and proc.keypoints and len(proc.keypoints) > 0:
+                self.predict_keypoints.append(proc.keypoints[0])
+
+            if elapsed >= SAMPLE_DURATION:
+                self._run_prediction()
+
+    def _run_prediction(self):
+        """Run prediction on collected keypoints."""
+        dpg.set_value("predict_status", "Predicting...")
+        dpg.set_value("predict_progress", 0.95)
+
+        model_path = Path(dpg.get_value("model_path"))
+        if not model_path.exists():
+            dpg.set_value("predict_status", f"Model not found: {model_path}")
+            dpg.set_value("predict_result", "")
+        elif len(self.predict_keypoints) < 10:
+            dpg.set_value("predict_status", "Not enough keypoints detected")
+            dpg.set_value("predict_result", "")
+        else:
+            import joblib
+            from camera.processors.gesture_classifier import extract_features
+            model = joblib.load(model_path)
+            features = extract_features(self.predict_keypoints).reshape(1, -1)
+            prediction = model.predict(features)[0]
+            confidence = max(model.predict_proba(features)[0]) if hasattr(model, 'predict_proba') else 1.0
+            dpg.set_value("predict_status", "Done!")
+            dpg.set_value("predict_result", f"Prediction: {prediction} ({confidence:.0%})")
+
+        dpg.set_value("predict_progress", 1.0)
+        self.predict_state = "idle"
+        dpg.configure_item("btn_predict", enabled=True)
+
     def frame_to_texture(self, frame: np.ndarray) -> np.ndarray:
         """
         Convert BGR frame to RGBA texture data for DearPyGUI.
@@ -366,6 +593,12 @@ class CameraVisualizerApp:
     def render_loop(self):
         """Main render loop."""
         while dpg.is_dearpygui_running():
+            # Update state machines
+            if self.recording_state != "idle":
+                self._update_recording_state()
+            if self.predict_state != "idle":
+                self._update_predict_state()
+
             # Update textures if we have frames
             if self.running:
                 # Update FPS display

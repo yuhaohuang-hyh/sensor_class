@@ -85,6 +85,47 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
         }
     }
 
+@register_processor(
+    "Sampling Rate for the data",
+    "Counts the number of samples received per second"
+)
+def sampling_rate(data: Dict[str, Any], history: List[Dict[str, Any]], state: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    This function demonstrates:
+    1. How to use the @register_processor decorator
+    2. How to access historical data
+    3. How to use persistent state across calls
+    4. How to return display values for the UI
+    
+    Args:
+        data: Current IMU data sample with fields:
+              - ts: timestamp (ms)
+              - r, p, y: roll, pitch, yaw (degrees)
+              - ax, ay, az: accelerometer (raw values)
+              - gx, gy, gz: gyroscope (raw values)
+              - mx, my, mz: magnetometer (raw values)
+        history: List of previous samples (most recent last)
+        state: Persistent dict that survives across calls (resets on Start/Stop)
+        
+    Returns:
+        Dict with 'x', 'y', 'z' keys for plotting, and 'display' dict for UI text
+    """
+     
+    
+    
+    # get the average fps in last 5 seconds
+    timestamps = [sample.get('ts', 0) for sample in history]
+    return {
+        'x': 0,
+        'y': 0,
+        'z': 0,
+        'display': {
+            'Sampling Rate': len(history)*1000 / ((data.get('ts', 0)) - min(timestamps)),
+            'current timestamp': data.get('ts', 0)
+        }
+    }
+
+
 
 # ============================================================================
 # STUDENT ASSIGNMENT: Create your own processors!
@@ -117,5 +158,50 @@ def moving_average_filter(data: Dict[str, Any], history: List[Dict[str, Any]], s
 #             'Max': state['max_ax'],
 #             'Min': state['min_ax'],
 #             'Range': state['max_ax'] - state['min_ax']
+#         }
+#     }
+
+
+
+# @register_processor(
+#     "Tap Counter",
+#     "Count no. of taps based on high accel magnitude"
+# )
+# def tap_counter(data: Dict[str, Any], history: List[Dict[str, Any]], state: Dict[str, Any]) -> Dict[str, Any]:
+#     """
+#     This function demonstrates:
+#     1. How to use the @register_processor decorator
+#     2. How to access historical data
+#     3. How to use persistent state across calls
+#     4. How to return display values for the UI
+    
+#     Args:
+#         data: Current IMU data sample with fields:
+#               - ts: timestamp (ms)
+#               - r, p, y: roll, pitch, yaw (degrees)
+#               - ax, ay, az: accelerometer (raw values)
+#               - gx, gy, gz: gyroscope (raw values)
+#               - mx, my, mz: magnetometer (raw values)
+#         history: List of previous samples (most recent last)
+#         state: Persistent dict that survives across calls (resets on Start/Stop)
+        
+#     Returns:
+#         Dict with 'x', 'y', 'z' keys for plotting, and 'display' dict for UI text
+#     """
+#     # Track sample count using state
+#     state['count'] = state.get('count', 0) + 1
+    
+#     # Check if any of the accelerometer values are above 1.5g
+#     # This shows how to use state to count events
+#     if data.get('ay', 0) > 1.2*10:
+#         state['tap_count'] = state.get('tap_count', 0) + 1
+    
+#     return {
+#         'x': data.get('ax', 0),
+#         'y': data.get('ay', 0),
+#         'z': data.get('az', 0),
+#         'display': {
+#             'Samples': state['count'],
+#             'Tap Count': state.get('tap_count', 0)
 #         }
 #     }

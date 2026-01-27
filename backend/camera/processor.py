@@ -30,6 +30,8 @@ class VisionProcessor:
         self.name = name
         self.description = description
         self.history = []  # Can store processing state if needed
+        self.state = {}  # Persistent state across calls
+        self.display = {}  # Display values for UI (auto-converted to strings)
     
     def process(self, frame: np.ndarray) -> Optional[np.ndarray]:
         """
@@ -42,15 +44,29 @@ class VisionProcessor:
             Processed frame as numpy array or None if processing failed
         """
         try:
-            result = self.func(frame, self.history)
-            return result
+            result = self.func(frame, self.history, self.state)
+            
+            # If result is a tuple/dict with display info, extract it
+            if isinstance(result, dict) and 'frame' in result:
+                # Extract display dict if present, convert all values to strings
+                if 'display' in result:
+                    display_data = result['display']
+                    if isinstance(display_data, dict):
+                        # Convert all values to strings for display
+                        self.display = {k: str(v) for k, v in display_data.items()}
+                return result['frame']
+            else:
+                # Legacy support: processor returns just the frame
+                return result
         except Exception as e:
             print(f"Error in processor '{self.name}': {e}")
             return None
     
     def clear_history(self):
-        """Clear the processing history."""
+        """Clear the processing history and reset state."""
         self.history.clear()
+        self.state.clear()
+        self.display.clear()
 
 
 # Global registry of processors
@@ -63,9 +79,12 @@ def register_processor(name: str, description: str = ""):
     
     Usage:
         @register_processor("Edge Detection", "Detects edges using Canny")
-        def my_edge_detector(frame, history):
+        def my_edge_detector(frame, history, state):
             # process frame
+            # Optionally return dict with 'frame' and 'display' keys
             return processed_frame
+            # OR
+            return {'frame': processed_frame, 'display': {'key': 'value'}}
     
     Args:
         name: Name of the processor

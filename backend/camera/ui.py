@@ -56,6 +56,9 @@ class CameraVisualizerApp:
         self.dark_theme = None
         self.light_theme = None
         
+        # Theme-adaptive colors
+        self.display_text_color = (30, 30, 30) if self.light_mode else (255, 255, 100)
+        
     def setup_ui(self):
         """Create the Dear PyGui UI."""
         dpg.create_context()
@@ -263,6 +266,9 @@ class CameraVisualizerApp:
                         if proc.description:
                             dpg.add_text(f"Description: {proc.description}", color=(150, 150, 255))
                         
+                        # Display text for processor output values (updated in render loop)
+                        dpg.add_text("", tag=f"proc{idx}_display", color=self.display_text_color)
+                        
                         dpg.add_image(f"proc{idx}_texture", width=self.display_width, 
                                     height=self.display_height)
             
@@ -277,27 +283,35 @@ class CameraVisualizerApp:
     def on_refresh_processors(self):
         """Refresh/reload all processors from the processors directory."""
         from camera.processor import clear_processors, discover_processors, get_processors
-        
+
         print("Refreshing processors...")
-        
+
         # Clear existing processors
         clear_processors()
-        
+
         # Rediscover processors
         discover_processors()
-        
+
         # Update processor list
         self.processors = get_processors()
-        
+
+        # Delete old textures
+        for idx in range(10):  # Delete up to 10 old textures
+            try:
+                if dpg.does_item_exist(f"proc{idx}_texture"):
+                    dpg.delete_item(f"proc{idx}_texture")
+            except:
+                pass
+
         # Rebuild the UI section
         children = dpg.get_item_children("processed_frames_container", slot=1)
         if children:
             for child in children:
                 dpg.delete_item(child)
-        
+
         # Rebuild the panes
         self.build_processed_panes()
-        
+
         print(f"Loaded {len(self.processors)} processor(s)")
     
     def frame_to_texture(self, frame: np.ndarray) -> np.ndarray:
@@ -375,6 +389,14 @@ class CameraVisualizerApp:
                                            interpolation=cv2.INTER_LINEAR)
                         texture_data = self.frame_to_texture(resized)
                         dpg.set_value(f"proc{idx}_texture", texture_data)
+                        
+                        # Update display values from processor
+                        proc = self.processors[idx]
+                        if proc.display:
+                            display_text = "  |  ".join(f"{k}: {v}" for k, v in proc.display.items())
+                            dpg.set_value(f"proc{idx}_display", display_text)
+                        else:
+                            dpg.set_value(f"proc{idx}_display", "")
             
             dpg.render_dearpygui_frame()
             time.sleep(0.01)  # 100 FPS max, reduces CPU usage

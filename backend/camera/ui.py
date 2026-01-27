@@ -520,20 +520,15 @@ class CameraVisualizerApp:
         dpg.set_value("predict_status", "Predicting...")
         dpg.set_value("predict_progress", 0.95)
 
-        model_path = Path(dpg.get_value("model_path"))
-        if not model_path.exists():
-            dpg.set_value("predict_status", f"Model not found: {model_path}")
-            dpg.set_value("predict_result", "")
-        elif len(self.predict_keypoints) < 10:
-            dpg.set_value("predict_status", "Not enough keypoints detected")
+        from camera.processors.gesture_classifier import predict_gesture
+
+        model_path = dpg.get_value("model_path")
+        prediction, confidence = predict_gesture(self.predict_keypoints, model_path)
+
+        if prediction is None:
+            dpg.set_value("predict_status", "Prediction failed")
             dpg.set_value("predict_result", "")
         else:
-            import joblib
-            from camera.processors.gesture_classifier import extract_features
-            model = joblib.load(model_path)
-            features = np.array(extract_features(self.predict_keypoints)).reshape(1, -1)
-            prediction = model.predict(features)[0]
-            confidence = max(model.predict_proba(features)[0]) if hasattr(model, 'predict_proba') else 1.0
             dpg.set_value("predict_status", "Done!")
             dpg.set_value("predict_result", f"Prediction: {prediction} ({confidence:.0%})")
 

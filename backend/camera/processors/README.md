@@ -87,7 +87,7 @@ Use cross-validation to compare models fairly and pick the best one for your dat
 
 Extend `predict_gesture()` to show results on the Whisplay board's LCD and speaker.
 
-Use the clients in `whisplay/display_client.py` and `whisplay/audio_client.py` to connect to the Pi and send output.
+Use the clients in `whisplay/display_client.py` and `whisplay/audio_client.py` to connect to the Pi and send output. For more information on how to use these clients, see the [Whisplay README](../../whisplay/README.md).
 
 ---
 

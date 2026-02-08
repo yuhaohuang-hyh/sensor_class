@@ -1,6 +1,6 @@
 """Example edge detection processor using Canny edge detector."""
 
-import cv2
+import cv2  # type: ignore[import-untyped]
 import numpy as np
 from camera.processor import register_processor
 

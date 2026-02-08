@@ -33,6 +33,15 @@ env/
 .env
 .env.local
 
+# Security - SSH keys and credentials
+*.pem
+*.key
+*deploykey*
+id_rsa
+id_rsa.*
+*.ppk
+credentials.txt
+
 # Logs
 *.log
 

@@ -175,3 +175,4 @@ cython_debug/
 **.joblib
 **.pt
 backend/gesture_data/**
+docs/

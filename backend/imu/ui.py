@@ -20,6 +20,11 @@ from typing import Dict, Any, Optional, TextIO
 from imu.client import IMUClient
 from imu.processor import discover_processors, get_processors, clear_all_history
 
+# Gesture constants
+GESTURE_LABELS = ["standing", "sitting", "walking", "waving", "typing", "jogging"]
+SAMPLE_DURATION = 3.0  # seconds
+COUNTDOWN_DURATION = 2  # seconds before recording/prediction starts
+
 
 class IMUVisualizerApp:
     """Main application class for IMU data visualization."""
@@ -100,6 +105,21 @@ class IMUVisualizerApp:
         
         # Theme-adaptive colors
         self.display_text_color = (30, 30, 30) if self.light_mode else (255, 255, 100)
+
+        # Gesture recording state
+        self.gesture_recording_state = "idle"  # idle, countdown, recording
+        self.gesture_recording_start_time = 0
+        self.gesture_countdown_start_time = 0
+        self.gesture_recorded_samples = []
+
+        # Gesture prediction state
+        self.gesture_predict_state = "idle"  # idle, countdown, recording
+        self.gesture_predict_start_time = 0
+        self.gesture_predict_countdown_start = 0
+        self.gesture_predict_samples = []
+
+        # Latest scaled IMU sample (shared between update_loop and state machines)
+        self.latest_scaled_data: Optional[Dict[str, Any]] = None
     
     def smooth_angle(self, current: float, axis: str) -> float:
         """Smooth angle using exponential filter with circular interpolation."""
@@ -308,6 +328,40 @@ class IMUVisualizerApp:
                         dpg.add_line_series([], [], label="Y", parent="mag_y_axis", tag="mag_y_line")
                         dpg.add_line_series([], [], label="Z", parent="mag_y_axis", tag="mag_z_line")
             
+            dpg.add_separator()
+
+            # Gesture Tools Section (Recording & Prediction side by side)
+            with dpg.collapsing_header(label="Gesture Tools", default_open=False):
+                with dpg.group(horizontal=True):
+                    # Left: Recording
+                    with dpg.child_window(width=350, height=200):
+                        dpg.add_text("Data Recording", color=(150, 200, 255))
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Gesture:")
+                            dpg.add_combo(GESTURE_LABELS, default_value=GESTURE_LABELS[0],
+                                          tag="gesture_label", width=120)
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Output:")
+                            dpg.add_input_text(tag="gesture_output_dir",
+                                               default_value="./gesture_data", width=180)
+                        dpg.add_button(label="Start Recording", tag="btn_gesture_record",
+                                       callback=self.on_start_gesture_recording)
+                        dpg.add_progress_bar(tag="gesture_recording_progress", default_value=0.0, width=300)
+                        dpg.add_text("Ready to record", tag="gesture_recording_status")
+
+                    # Right: Prediction
+                    with dpg.child_window(width=350, height=200):
+                        dpg.add_text("Prediction", color=(150, 255, 150))
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Model:")
+                            dpg.add_input_text(tag="gesture_model_path",
+                                               default_value="./imu_gesture_model.joblib", width=200)
+                        dpg.add_button(label="Predict Gesture", tag="btn_gesture_predict",
+                                       callback=self.on_start_gesture_predict)
+                        dpg.add_progress_bar(tag="gesture_predict_progress", default_value=0.0, width=300)
+                        dpg.add_text("Ready to predict", tag="gesture_predict_status")
+                        dpg.add_text("", tag="gesture_predict_result", color=(0, 255, 0))
+
             dpg.add_separator()
             
             # Processed Signal Panes (container that can be rebuilt)
@@ -646,10 +700,178 @@ class IMUVisualizerApp:
                         self.csv_file.flush()  # Ensure data is written immediately
                     except Exception as e:
                         print(f"CSV write error: {e}")
+
+                # Collect sample for gesture recording/prediction
+                self.latest_scaled_data = scaled_data
     
+    # --- Gesture recording methods ---
+
+    def on_start_gesture_recording(self):
+        """Start gesture recording with countdown."""
+        if not self.running:
+            dpg.set_value("gesture_recording_status", "Error: Start streaming first!")
+            return
+
+        if self.gesture_recording_state != "idle":
+            return
+
+        self.gesture_recording_state = "countdown"
+        self.gesture_countdown_start_time = time.time()
+        self.gesture_recorded_samples = []
+        dpg.configure_item("btn_gesture_record", enabled=False)
+
+    def _update_gesture_recording_state(self):
+        """Update gesture recording state machine (called from render loop)."""
+        if self.gesture_recording_state == "countdown":
+            elapsed = time.time() - self.gesture_countdown_start_time
+            remaining = COUNTDOWN_DURATION - elapsed
+            if remaining > 0:
+                dpg.set_value("gesture_recording_status", f"Get ready... {int(remaining) + 1}")
+                dpg.set_value("gesture_recording_progress", elapsed / COUNTDOWN_DURATION * 0.1)
+            else:
+                self.gesture_recording_state = "recording"
+                self.gesture_recording_start_time = time.time()
+
+        elif self.gesture_recording_state == "recording":
+            elapsed = time.time() - self.gesture_recording_start_time
+            progress = min(elapsed / SAMPLE_DURATION, 1.0)
+            dpg.set_value("gesture_recording_status", f"Recording... {elapsed:.1f}s / {SAMPLE_DURATION}s")
+            dpg.set_value("gesture_recording_progress", 0.1 + progress * 0.9)
+
+            # Collect latest IMU sample
+            if self.latest_scaled_data is not None:
+                self.gesture_recorded_samples.append(self.latest_scaled_data.copy())
+
+            if elapsed >= SAMPLE_DURATION:
+                sample_name = self._save_gesture_recording()
+                dpg.set_value("gesture_recording_status", f"Saved: {sample_name}")
+                dpg.set_value("gesture_recording_progress", 1.0)
+                self.gesture_recording_state = "idle"
+                dpg.configure_item("btn_gesture_record", enabled=True)
+
+    def _save_gesture_recording(self) -> str:
+        """Save recorded IMU data to CSV and generate visualization PNG."""
+        from pathlib import Path
+
+        label = dpg.get_value("gesture_label")
+        output_dir = Path(dpg.get_value("gesture_output_dir"))
+        label_dir = output_dir / label
+        label_dir.mkdir(parents=True, exist_ok=True)
+
+        # Find next sample number
+        existing = list(label_dir.glob(f"{label}_*_imu.csv"))
+        sample_num = len(existing) + 1
+        base_name = f"{label}_{sample_num:03d}"
+
+        # Save IMU CSV
+        csv_path = label_dir / f"{base_name}_imu.csv"
+        with open(csv_path, 'w', newline='') as f:
+            writer = csv.writer(f)
+            header = ['sample_idx', 'ax', 'ay', 'az', 'gx', 'gy', 'gz',
+                      'roll', 'pitch', 'yaw', 'mx', 'my', 'mz']
+            writer.writerow(header)
+
+            for idx, sample in enumerate(self.gesture_recorded_samples):
+                row = [
+                    idx,
+                    sample.get('ax', 0), sample.get('ay', 0), sample.get('az', 0),
+                    sample.get('gx', 0), sample.get('gy', 0), sample.get('gz', 0),
+                    sample.get('r', 0), sample.get('p', 0), sample.get('y', 0),
+                    sample.get('mx', 0), sample.get('my', 0), sample.get('mz', 0),
+                ]
+                writer.writerow(row)
+
+        # Generate visualization PNG
+        try:
+            from imu.processors.imu_visualizer import generate_imu_plot
+            plot_path = label_dir / f"{base_name}_plot.png"
+            generate_imu_plot(self.gesture_recorded_samples, str(plot_path))
+        except Exception as e:
+            print(f"Plot generation failed: {e}")
+
+        # Update metadata
+        metadata_path = output_dir / "metadata.csv"
+        write_header = not metadata_path.exists()
+        with open(metadata_path, 'a', newline='') as f:
+            writer = csv.writer(f)
+            if write_header:
+                writer.writerow(['sample_name', 'label', 'num_samples', 'timestamp'])
+            writer.writerow([base_name, label, len(self.gesture_recorded_samples),
+                             datetime.now().isoformat()])
+
+        return base_name
+
+    # --- Gesture prediction methods ---
+
+    def on_start_gesture_predict(self):
+        """Start gesture prediction with countdown."""
+        if not self.running:
+            dpg.set_value("gesture_predict_status", "Error: Start streaming first!")
+            return
+        if self.gesture_predict_state != "idle":
+            return
+
+        self.gesture_predict_state = "countdown"
+        self.gesture_predict_countdown_start = time.time()
+        self.gesture_predict_samples = []
+        dpg.set_value("gesture_predict_result", "")
+        dpg.configure_item("btn_gesture_predict", enabled=False)
+
+    def _update_gesture_predict_state(self):
+        """Update gesture prediction state machine."""
+        if self.gesture_predict_state == "countdown":
+            elapsed = time.time() - self.gesture_predict_countdown_start
+            remaining = COUNTDOWN_DURATION - elapsed
+            if remaining > 0:
+                dpg.set_value("gesture_predict_status", f"Get ready... {int(remaining) + 1}")
+                dpg.set_value("gesture_predict_progress", elapsed / COUNTDOWN_DURATION * 0.1)
+            else:
+                self.gesture_predict_state = "recording"
+                self.gesture_predict_start_time = time.time()
+
+        elif self.gesture_predict_state == "recording":
+            elapsed = time.time() - self.gesture_predict_start_time
+            progress = min(elapsed / SAMPLE_DURATION, 1.0)
+            dpg.set_value("gesture_predict_status", f"Recording... {elapsed:.1f}s / {SAMPLE_DURATION}s")
+            dpg.set_value("gesture_predict_progress", 0.1 + progress * 0.8)
+
+            # Collect latest IMU sample
+            if self.latest_scaled_data is not None:
+                self.gesture_predict_samples.append(self.latest_scaled_data.copy())
+
+            if elapsed >= SAMPLE_DURATION:
+                self._run_gesture_prediction()
+
+    def _run_gesture_prediction(self):
+        """Run prediction on collected IMU samples."""
+        dpg.set_value("gesture_predict_status", "Predicting...")
+        dpg.set_value("gesture_predict_progress", 0.95)
+
+        from imu.processors.gesture_classifier import predict_gesture
+
+        model_path = dpg.get_value("gesture_model_path")
+        prediction, confidence = predict_gesture(self.gesture_predict_samples, model_path)
+
+        if prediction is None:
+            dpg.set_value("gesture_predict_status", "Prediction failed")
+            dpg.set_value("gesture_predict_result", "")
+        else:
+            dpg.set_value("gesture_predict_status", "Done!")
+            dpg.set_value("gesture_predict_result", f"Prediction: {prediction} ({confidence:.0%})")
+
+        dpg.set_value("gesture_predict_progress", 1.0)
+        self.gesture_predict_state = "idle"
+        dpg.configure_item("btn_gesture_predict", enabled=True)
+
     def render_loop(self):
         """Main render loop."""
         while dpg.is_dearpygui_running():
+            # Update gesture state machines
+            if self.gesture_recording_state != "idle":
+                self._update_gesture_recording_state()
+            if self.gesture_predict_state != "idle":
+                self._update_gesture_predict_state()
+
             # Update plots
             if self.running and len(self.time_buffer) > 0:
                 time_list = list(self.time_buffer)

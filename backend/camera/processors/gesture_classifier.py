@@ -49,22 +49,187 @@ def extract_features(keypoints_list):
     """
     num_keypoints = 17
     features = []
-
+    
+    # Shape: (num_frames, 17, 3)
+    kpts_array = np.array(keypoints_list)
+    
+    # ========== 1. BASELINE: Mean Position (34 features) ==========
+    
     for kp_idx in range(num_keypoints):
-        x_values = []
-        y_values = []
-        for frame in keypoints_list:
-            x_values.append(frame[kp_idx][0])
-            y_values.append(frame[kp_idx][1])
+        x_values = kpts_array[:, kp_idx, 0]
+        y_values = kpts_array[:, kp_idx, 1]
 
-        mean_x = sum(x_values) / len(x_values)
-        mean_y = sum(y_values) / len(y_values)
+        mean_x = np.mean(x_values)
+        mean_y = np.mean(y_values)
 
         features.append(mean_x)
         features.append(mean_y)
+    # ========== 2. Standard Deviation -(34 features) ==========
+    # important: classify standing (low std) vs jumping_jack (high std)
+    
+    for kp_idx in range(num_keypoints):
+        x_values = kpts_array[:, kp_idx, 0]
+        y_values = kpts_array[:, kp_idx, 1]
 
+        std_x = np.std(x_values)
+        std_y = np.std(y_values)
+
+        features.append(std_x)
+        features.append(std_y)
+
+    # ========== 3. Range of Motion - max and min (34 features) ==========
+    # important: classify standing (low range) vs jumping_jack (high range)
+
+    for kp_idx in range(num_keypoints):
+        x_values = kpts_array[:, kp_idx, 0]
+        y_values = kpts_array[:, kp_idx, 1]
+        
+        range_x = np.max(x_values) - np.min(x_values)
+        range_y = np.max(y_values) - np.min(y_values)
+        
+        features.append(range_x)
+        features.append(range_y)
+    
     return features
 
+    # ========== 4. left-right symmetry - squat vs lunge (12 features) ==========
+    # squat: left-right symmetry; lunge: left-right asymmetry
+
+    # left and right wrist y position difference
+    left_wrist_y = np.mean(kpts_array[:, LEFT_WRIST, 1])
+    right_wrist_y = np.mean(kpts_array[:, RIGHT_WRIST, 1])
+    features.append(abs(left_wrist_y - right_wrist_y))
+    
+    # left and right ankle y position difference
+    left_ankle_y = np.mean(kpts_array[:, LEFT_ANKLE, 1])
+    right_ankle_y = np.mean(kpts_array[:, RIGHT_ANKLE, 1])
+    features.append(abs(left_ankle_y - right_ankle_y))
+    
+    # left and right knee y position difference
+    left_knee_y = np.mean(kpts_array[:, LEFT_KNEE, 1])
+    right_knee_y = np.mean(kpts_array[:, RIGHT_KNEE, 1])
+    features.append(abs(left_knee_y - right_knee_y))
+    
+    # left and right hip y position difference
+    left_hip_y = np.mean(kpts_array[:, LEFT_HIP, 1])
+    right_hip_y = np.mean(kpts_array[:, RIGHT_HIP, 1])
+    features.append(abs(left_hip_y - right_hip_y))
+
+    # left and right knee range, Difference in knee flexion between the left and right knees 
+    left_knee_range = np.max(kpts_array[:, LEFT_KNEE, 1]) - np.min(kpts_array[:, LEFT_KNEE, 1])
+    right_knee_range = np.max(kpts_array[:, RIGHT_KNEE, 1]) - np.min(kpts_array[:, RIGHT_KNEE, 1])
+    features.append(abs(left_knee_range - right_knee_range))
+    
+    # left and right shoulder y position difference
+    left_shoulder_y = np.mean(kpts_array[:, LEFT_SHOULDER, 1])
+    right_shoulder_y = np.mean(kpts_array[:, RIGHT_SHOULDER, 1])
+    features.append(abs(left_shoulder_y - right_shoulder_y))
+    
+    # left and right wrist range, Difference in wrist flexion between the left and right wrists
+    left_wrist_range = np.max(kpts_array[:, LEFT_WRIST, 1]) - np.min(kpts_array[:, LEFT_WRIST, 1])
+    right_wrist_range = np.max(kpts_array[:, RIGHT_WRIST, 1]) - np.min(kpts_array[:, RIGHT_WRIST, 1])
+    features.append(abs(left_wrist_range - right_wrist_range))
+
+    # left and right ankle range, Difference in ankle flexion between the left and right ankles
+    left_ankle_range = np.max(kpts_array[:, LEFT_ANKLE, 1]) - np.min(kpts_array[:, LEFT_ANKLE, 1])
+    right_ankle_range = np.max(kpts_array[:, RIGHT_ANKLE, 1]) - np.min(kpts_array[:, RIGHT_ANKLE, 1])
+    features.append(abs(left_ankle_range - right_ankle_range))
+    
+    # left and right knee x position difference
+    left_knee_x = np.mean(kpts_array[:, LEFT_KNEE, 0])
+    right_knee_x = np.mean(kpts_array[:, RIGHT_KNEE, 0])
+    features.append(abs(left_knee_x - right_knee_x))
+    
+    # left and right ankle x position difference
+    left_ankle_x = np.mean(kpts_array[:, LEFT_ANKLE, 0])
+    right_ankle_x = np.mean(kpts_array[:, RIGHT_ANKLE, 0])
+    features.append(abs(left_ankle_x - right_ankle_x))
+    
+    # left and right hip x position difference
+    left_hip_x = np.mean(kpts_array[:, LEFT_HIP, 0])
+    right_hip_x = np.mean(kpts_array[:, RIGHT_HIP, 0])
+    features.append(abs(left_hip_x - right_hip_x))
+    
+    # left and right wrist x position difference
+    left_wrist_x = np.mean(kpts_array[:, LEFT_WRIST, 0])
+    right_wrist_x = np.mean(kpts_array[:, RIGHT_WRIST, 0])
+    features.append(abs(left_wrist_x - right_wrist_x))
+
+    # ========== 5. key joint angles(8 features) ==========
+    
+    def calculate_angle(p1, p2, p3):
+        """Calculate angle at p2 formed by p1-p2-p3."""
+        v1 = p1 - p2
+        v2 = p3 - p2
+        
+        cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6)
+        cos_angle = np.clip(cos_angle, -1.0, 1.0)
+        angle = np.arccos(cos_angle)
+        return np.degrees(angle)
+
+    # calculate angles for each frame and take average
+    left_knee_angles = []
+    right_knee_angles = []
+    left_elbow_angles = []
+    right_elbow_angles = []
+
+    for frame in kpts_array:
+        # left knee angle: hip(11) - knee(13) - ankle(15)
+        if frame[11][2] > 0.3 and frame[13][2] > 0.3 and frame[15][2] > 0.3:
+            angle = calculate_angle(frame[11][:2], frame[13][:2], frame[15][:2])
+            left_knee_angles.append(angle)
+        
+        # right knee angle: hip(12) - knee(14) - ankle(16)
+        if frame[12][2] > 0.3 and frame[14][2] > 0.3 and frame[16][2] > 0.3:
+            angle = calculate_angle(frame[12][:2], frame[14][:2], frame[16][:2])
+            right_knee_angles.append(angle)
+        
+        # left elbow angle: shoulder(5) - elbow(7) - wrist(9)
+        if frame[5][2] > 0.3 and frame[7][2] > 0.3 and frame[9][2] > 0.3:
+            angle = calculate_angle(frame[5][:2], frame[7][:2], frame[9][:2])
+            left_elbow_angles.append(angle)
+        
+        # right elbow angle: shoulder(6) - elbow(8) - wrist(10)
+        if frame[6][2] > 0.3 and frame[8][2] > 0.3 and frame[10][2] > 0.3:
+            angle = calculate_angle(frame[6][:2], frame[8][:2], frame[10][:2])
+            right_elbow_angles.append(angle)
+
+    # append angle features
+    features.append(np.mean(left_knee_angles) if left_knee_angles else 180)
+    features.append(np.std(left_knee_angles) if left_knee_angles else 0)
+    features.append(np.mean(right_knee_angles) if right_knee_angles else 180)
+    features.append(np.std(right_knee_angles) if right_knee_angles else 0)
+    features.append(np.mean(left_elbow_angles) if left_elbow_angles else 180)
+    features.append(np.std(left_elbow_angles) if left_elbow_angles else 0)
+    features.append(np.mean(right_elbow_angles) if right_elbow_angles else 180)
+    features.append(np.std(right_elbow_angles) if right_elbow_angles else 0)
+
+    # ========== 6. body height and width (4 features) ==========
+    # normalized features
+
+    # body height (average distance from nose to ankles)
+    nose_y = np.mean(kpts_array[:, NOSE, 1])
+    avg_ankle_y = np.mean([np.mean(kpts_array[:, LEFT_ANKLE, 1]), 
+                            np.mean(kpts_array[:, RIGHT_ANKLE, 1])])
+    body_height = abs(avg_ankle_y - nose_y)
+    features.append(body_height)
+    
+    # shoulder width
+    shoulder_width = abs(np.mean(kpts_array[:, LEFT_SHOULDER, 0]) - 
+                         np.mean(kpts_array[:, RIGHT_SHOULDER, 0]))
+    features.append(shoulder_width)
+    
+    # hip width
+    hip_width = abs(np.mean(kpts_array[:, LEFT_HIP, 0]) - 
+                    np.mean(kpts_array[:, RIGHT_HIP, 0]))
+    features.append(hip_width)
+    
+    # arm span (distance between wrists)
+    wrist_width = abs(np.mean(kpts_array[:, LEFT_WRIST, 0]) - 
+                      np.mean(kpts_array[:, RIGHT_WRIST, 0]))
+    features.append(wrist_width)
+    
+    return features
 
 def predict_gesture(keypoints_list, model_path):
     """
@@ -92,7 +257,8 @@ def predict_gesture(keypoints_list, model_path):
     """
     import joblib
     from pathlib import Path
-
+    import socket
+    import json
     model_path = Path(model_path)
 
     # Check model exists
@@ -118,6 +284,30 @@ def predict_gesture(keypoints_list, model_path):
     else:
         confidence = 1.0
 
+    # ===== Task 4: Show on Whisplay LCD =====
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(5.0)
+        sock.connect(("10.12.194.1", 8767))
+        # Read welcome
+        buf = ""
+        while "\n" not in buf:
+            buf += sock.recv(4096).decode()
+        # Send WRITE
+        gesture_name = prediction.replace('_', ' ')
+        cmd = {"cmd": "WRITE", "lines": [gesture_name, f"Conf: {confidence:.0%}"],
+               "font_size": 30, "fg": 0xFFFF, "bg": 0x0000}
+        sock.sendall((json.dumps(cmd) + "\n").encode())
+        buf = ""
+        while "\n" not in buf:
+            buf += sock.recv(4096).decode()
+        # Disconnect
+        sock.sendall((json.dumps({"cmd": "DISCONNECT"}) + "\n").encode())
+        sock.close()
+        print(f"✓ Display: {gesture_name} ({confidence:.0%})")
+    except Exception as e:
+        print(f"Display error: {e}")
+    # ==========================================
     return prediction, confidence
 
 

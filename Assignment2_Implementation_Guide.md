@@ -56,7 +56,7 @@ GIT_SSH_COMMAND='ssh -i ~/.ssh/sensingsystems-github-deploykey -o IdentitiesOnly
 # 3. 启动摄像头UI（终端1）
 cd backend
 source .venv/bin/activate
-python -m camera.ui
+python3 -m camera.ui
 
 # 4. 启动Jupyter（终端2 - 新终端）
 cd backend

@@ -62,6 +62,7 @@ class DisplayClient:
             print(f"[Display] Sending: {cmd_name}")
             try:
                 msg = json.dumps(cmd) + "\n"
+                self.sock.settimeout(5.0)
                 self.sock.sendall(msg.encode())  # sendall ensures all data is sent
                 resp = self._read_response()
                 print(f"[Display] Response: {resp.get('ok', False)}")

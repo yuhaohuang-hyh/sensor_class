@@ -157,14 +157,19 @@ class WhisplayUI:
             self.display = DisplayClient(host).connect()
             self.display.on_button_press(lambda: self.root.after(0, lambda: self._log("Button PRESSED")))
             self.display.on_button_release(lambda: self.root.after(0, lambda: self._log("Button RELEASED")))
-
-            self.audio = AudioClient(host).connect()
-
-            self.status_label.config(text="Connected")
-            self.connect_btn.config(text="Disconnect")
-            self._log(f"Connected to {host}")
+            self._log(f"Display connected to {host}")
         except Exception as e:
-            self._log(f"Connection failed: {e}")
+            self._log(f"Display connection failed: {e}")
+
+        try:
+            self.audio = AudioClient(host).connect()
+            self._log(f"Audio connected to {host}")
+        except Exception as e:
+            self._log(f"Audio not available: {e}")
+
+        if self.display or self.audio:
+            self.status_label.config(text="Connected" if self.display else "Audio Only")
+            self.connect_btn.config(text="Disconnect")
 
     def _disconnect(self):
         if self.display:
